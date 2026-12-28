@@ -423,7 +423,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-auto-rows: min-content;
-    min-height: 390px;
+    min-height: 0;
     border-radius: 15px;
     border-color: #dce4f2;
     box-shadow: var(--shadow);
@@ -981,6 +981,10 @@ button:focus-visible, input:focus-visible, select:focus-visible {
     max-width: 410px;
 }
 
+.auth-card .eyebrow {
+    color: #2456ed;
+}
+
 .auth-card h2 {
     color: #14213b;
     font-size: 38px;
@@ -1225,7 +1229,7 @@ button:focus-visible, input:focus-visible, select:focus-visible {
     }
 
     .drive-panel {
-        min-height: 310px;
+        min-height: 0;
         border-radius: 13px;
     }
 
