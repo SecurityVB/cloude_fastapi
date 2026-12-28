@@ -8,6 +8,7 @@ import argparse
 import concurrent.futures
 import contextlib
 import hashlib
+import http.client
 import http.cookiejar
 import json
 import os
@@ -247,7 +248,9 @@ class Acceptance(unittest.TestCase):
                 responses=list(pool.map(lambda item:item[0].upload(item[1]),[(user,('a.bin',b'x'*700)),(other,('b.bin',b'y'*700))]))
             self.assertIn(sorted(r[0] for r in responses),([200,413],[201,413]),responses)
             self.assertEqual(user.quota()[1]['available_bytes'],300)
-            self.assertStatus(user.delete('/'),200,204)
+            self.assertStatus(user.delete('/'),400,403,409)
+            for name in user.listing()[1]['files']:
+                self.assertStatus(user.delete(name),200,204)
             with concurrent.futures.ThreadPoolExecutor(2) as pool:
                 responses=list(pool.map(lambda c:c.upload(('same.bin',b'a'*100)),[user,other]))
             self.assertIn(sorted(r[0] for r in responses),([200,409],[201,409]),responses)
@@ -333,6 +336,71 @@ class Acceptance(unittest.TestCase):
             self.assertNotIn('evil.txt',b.listing()[1]['files'])
         finally:
             (root/a_dir/'link').unlink(missing_ok=True)
+
+    def test_database_failure_rollback(self):
+        user,name=self.user()
+        directory=self.sandbox.sql('SELECT directory FROM users WHERE username=%s',(name,),True)[0][0]
+        root=self.sandbox.storage/'catalogs'/directory
+        self.sandbox.sql("CREATE FUNCTION qa_fail_insert() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'synthetic QA failure'; END; $$")
+        self.sandbox.sql('CREATE TRIGGER qa_fail_insert BEFORE INSERT ON files FOR EACH ROW EXECUTE FUNCTION qa_fail_insert()')
+        before=set(root.iterdir())
+        quota=user.quota()[1]['available_bytes']
+        try:
+            response=user.upload(('rollback.txt',b'x'*300))
+            self.assertGreaterEqual(response[0],400,response[:2])
+            self.assertNotIn('synthetic QA failure',str(response[1]))
+            self.assertEqual(user.quota()[1]['available_bytes'],quota)
+            self.assertEqual(set(root.iterdir()),before)
+            self.assertNotIn('rollback.txt',user.listing()[1]['files'])
+        finally:
+            self.sandbox.sql('DROP TRIGGER qa_fail_insert ON files')
+            self.sandbox.sql('DROP FUNCTION qa_fail_insert()')
+        self.assertStatus(user.upload(('rollback.txt',b'y')),200,201)
+
+    def test_chunked_upload_limit(self):
+        user,_=self.user()
+        quota=user.quota()[1]['available_bytes']
+        token=next(c.value for c in user.jar if c.name=='access_token')
+        boundary='qachunked'
+        header=(f'--{boundary}\r\nContent-Disposition: form-data; name="ufiles"; filename="chunk.bin"\r\nContent-Type: application/octet-stream\r\n\r\n').encode()
+        def chunks():
+            yield header
+            for _ in range(10): yield b'w'*8192
+            yield (f'\r\n--{boundary}--\r\n').encode()
+        with contextlib.closing(http.client.HTTPConnection('127.0.0.1',self.sandbox.app_port,timeout=10)) as conn:
+            conn.request('POST','/catalogs/upload?path=%2F',body=chunks(),headers={'Content-Type':f'multipart/form-data; boundary={boundary}','Cookie':'access_token='+token},encode_chunked=True)
+            response=conn.getresponse(); body=response.read(); self.assertEqual(response.status,413,body)
+        self.assertEqual(user.quota()[1]['available_bytes'],quota)
+        self.assertNotIn('chunk.bin',user.listing()[1]['files'])
+
+    def test_share_revoke_quota_race(self):
+        user,_=self.user(); stranger,_=self.user()
+        initial=user.quota()[1]['available_bytes']
+        for _ in range(5):
+            created=user.request('POST','/sharing/upload',files=[('fixture.txt',b'local')]); self.assertStatus(created,200,201)
+            token=created[1]['id']; self.assertEqual(user.quota()[1]['available_bytes'],initial-5)
+            self.assertStatus(stranger.request('DELETE','/sharing/'+token),404,403)
+            with concurrent.futures.ThreadPoolExecutor(2) as pool:
+                download=pool.submit(self.sandbox.client().request,'GET','/sharing/download/'+token)
+                revoke=pool.submit(user.request,'DELETE','/sharing/'+token)
+                self.assertStatus(download.result(),200,404)
+                self.assertStatus(revoke.result(),200,204)
+            self.assertStatus(self.sandbox.client().request('GET','/sharing/download/'+token),404)
+            self.assertEqual(user.quota()[1]['available_bytes'],initial)
+
+    def test_case_alias_and_duplicate_names(self):
+        user,_=self.user()
+        self.assertStatus(user.request('POST','/catalogs/mkdir',query={'path':'qaFolder'}),200,201)
+        self.assertStatus(user.upload(('a.txt',b'x'),path='qaFolder'),200,201)
+        # On case-insensitive macOS, aliases must not create incompatible duplicate DB paths.
+        alt=user.upload(('second.txt',b'y'),path='QAFOLDER')
+        self.assertStatus(alt,200,201,400,404,409)
+        regular=user.listing('qaFolder')
+        self.assertStatus(regular,200)
+        if alt[0] in (200,201):
+            self.assertIn('second.txt',regular[1]['files'])
+        self.assertStatus(user.delete('qaFolder'),200,204)
+        self.assertEqual(user.quota()[1]['used_bytes'],0)
 
     def test_restart_persists(self):
         user,name=self.user()
