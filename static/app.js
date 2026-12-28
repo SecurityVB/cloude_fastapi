@@ -64,8 +64,10 @@ async function api(path, options = {}) {
 function json(body) { return {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)}; }
 function message(id, text) { const el = $(id); el.textContent = text || ""; show(el, Boolean(text)); }
 function toast(text, error = false) {
+  const container = $("toasts");
+  while (container.children.length >= 3) container.firstElementChild.remove();
   const t = node("div", "toast" + (error ? " error" : ""));
-  t.append(svg(error ? "close" : "check"), node("span", "", text)); $("toasts").append(t);
+  t.append(svg(error ? "close" : "check"), node("span", "", text)); container.append(t);
   setTimeout(() => t.remove(), 4500);
 }
 function formatBytes(n) {
@@ -85,6 +87,7 @@ function resetShare() {
 }
 function showAuth() {
   state.version++; state.request++; state.user = null; state.path = "/"; state.items = [];
+  updateSummary(null);
   $("files-list").replaceChildren(); $("breadcrumbs").replaceChildren(); $("search").value = "";
   $("profile-name").textContent = "—"; $("profile-email").textContent = ""; $("avatar").textContent = "—";
   $("quota-text").textContent = "—"; $("quota-free").textContent = "";
@@ -177,6 +180,7 @@ async function load(path = state.path, preserveSearch = false) {
   closeMenu(); const request = ++state.request; const version = state.version;
   show($("loading")); show($("empty"), false); show($("files-list"), false); message("drive-error", "");
   $("list-count").textContent = "Загрузка…";
+  updateSummary(null);
   try {
     const data = await api(url("/catalogs/get", {path}), {method:"POST"});
     if (request !== state.request || version !== state.version) return;
@@ -184,6 +188,7 @@ async function load(path = state.path, preserveSearch = false) {
     state.path = path;
     state.items = data.items.filter(i => i && typeof i.name === "string" && ["file","directory"].includes(i.type));
     if (!preserveSearch) $("search").value = "";
+    updateSummary(state.items);
     breadcrumbs(); render();
   } catch (e) {
     if (request === state.request && version === state.version) {
@@ -192,6 +197,19 @@ async function load(path = state.path, preserveSearch = false) {
       breadcrumbs();
     }
   } finally { if (request === state.request && version === state.version) show($("loading"), false); }
+}
+function updateSummary(items) {
+  if (!items) {
+    ["summary-folders", "summary-files", "summary-size"].forEach(id => { $(id).textContent = "—"; });
+    return;
+  }
+  const files = items.filter(item => item.type === "file");
+  const folders = items.length - files.length;
+  const knownSizes = files.every(item => Number.isFinite(Number(item.size_bytes)) && item.size_bytes != null);
+  const bytes = files.reduce((total, item) => total + Number(item.size_bytes || 0), 0);
+  $("summary-folders").textContent = new Intl.NumberFormat("ru-RU").format(folders);
+  $("summary-files").textContent = new Intl.NumberFormat("ru-RU").format(files.length);
+  $("summary-size").textContent = knownSizes ? formatBytes(bytes) : "—";
 }
 function fileKind(item) {
   if (item.type === "directory") return ["folder","Папка"];
@@ -237,6 +255,7 @@ function render() {
   const list = $("files-list"); list.replaceChildren(); closeMenu();
   const items = visibleItems(), files = state.items.length, found = items.length, search = $("search").value.trim();
   show($("empty"), !found); show(list, Boolean(found));
+  $("empty").classList.toggle("search-empty", Boolean(search));
   $("empty-title").textContent = search ? "Ничего не найдено" : "Здесь пока пусто";
   $("empty-note").textContent = search ? "Попробуйте изменить поисковый запрос." : "Загрузите файлы или создайте папку. Можно перетащить файлы прямо сюда.";
   show($("empty-upload"), !search);
@@ -250,7 +269,7 @@ function render() {
   }
   for(const item of items) {
     const [kind, type] = fileKind(item), size = item.type === "directory" ? "—" : formatBytes(item.size_bytes);
-    const row = node("div",state.view === "grid" ? "file-card" : "file-row");
+    const row = node("div",(state.view === "grid" ? "file-card" : "file-row") + " kind-" + kind);
     const name = btn("", "file-name"), icon = node("span","file-icon " + kind);
     icon.append(svg(kind)); name.append(icon,node("span","",item.name)); name.title = item.name;
     name.addEventListener("click",()=>openItem(item));

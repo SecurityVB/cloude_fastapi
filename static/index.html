@@ -4,9 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <meta name="theme-color" content="#f6f7fb">
+  <meta name="theme-color" content="#f0f3f9">
   <title>Облако — ваши файлы</title>
   <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/static/theme.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
@@ -74,25 +75,63 @@
     </aside>
     <button id="nav-mask" class="nav-mask" aria-label="Закрыть меню" hidden></button>
     <main class="main">
-      <header class="topbar"><button id="mobile-nav" class="icon-button mobile-nav" type="button" aria-label="Открыть меню"><svg><use href="#i-menu"/></svg></button><div class="top-title"><span>Личное пространство</span><span class="top-divider"></span><strong id="section-title">Мои файлы</strong></div><div class="top-right"><span class="private-badge"><svg><use href="#i-lock"/></svg> Облако</span></div></header>
+      <header class="topbar"><button id="mobile-nav" class="icon-button mobile-nav" type="button" aria-label="Открыть меню"><svg><use href="#i-menu"/></svg></button><div class="top-mobile-brand" aria-hidden="true"><svg><use href="#i-cloud"/></svg> облако<span class="brand-dot">.</span></div><div class="top-title"><span>Личное пространство</span><span class="top-divider"></span><strong id="section-title">Мои файлы</strong></div><div class="top-right"><span class="private-badge"><svg><use href="#i-lock"/></svg> Облако</span></div></header>
       <section id="drive-view" class="content">
-        <div class="heading-row"><div><span class="eyebrow">ВАШЕ ПРОСТРАНСТВО</span><h1>Мои файлы<span class="brand-dot">.</span></h1><p>Все ваши документы и файлы под рукой.</p></div><div class="actions"><button id="mkdir" class="button secondary" type="button"><svg><use href="#i-plus"/></svg> Новая папка</button><button id="upload" class="button primary" type="button"><svg><use href="#i-upload"/></svg> Загрузить</button><input id="upload-input" type="file" multiple hidden></div></div>
+        <div class="heading-row drive-hero">
+          <div class="hero-copy">
+            <h1>Мои файлы<span class="brand-dot">.</span></h1>
+            <p>Ваше личное хранилище для файлов и папок.</p>
+            <div class="actions">
+              <button id="upload" class="button primary" type="button"><svg><use href="#i-upload"/></svg> Загрузить</button>
+              <button id="mkdir" class="button secondary" type="button"><svg><use href="#i-plus"/></svg> Новая папка</button>
+              <input id="upload-input" type="file" multiple hidden>
+            </div>
+          </div>
+          <div class="folder-summary" aria-label="Содержимое текущей папки">
+            <div class="summary-orbit" aria-hidden="true"><svg><use href="#i-cloud"/></svg><i></i></div>
+            <div class="summary-label">В ЭТОЙ ПАПКЕ</div>
+            <div class="summary-metrics">
+              <div class="summary-stat"><span class="stat-icon"><svg><use href="#i-folder"/></svg></span><strong id="summary-folders">—</strong><small>Папки</small></div>
+              <div class="summary-stat"><span class="stat-icon"><svg><use href="#i-file"/></svg></span><strong id="summary-files">—</strong><small>Файлы</small></div>
+              <div class="summary-stat"><span class="stat-icon"><svg><use href="#i-drive"/></svg></span><strong id="summary-size">—</strong><small>Объём файлов</small></div>
+            </div>
+          </div>
+        </div>
         <div class="drive-panel" id="drop-zone">
           <div class="panel-top"><nav id="breadcrumbs" class="breadcrumbs" aria-label="Путь к папке"></nav><button id="refresh" class="icon-button" aria-label="Обновить список" title="Обновить"><svg><use href="#i-refresh"/></svg></button></div>
           <div class="toolbar"><div class="search-wrap"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="Поиск в папке" aria-label="Поиск в папке" autocomplete="off"></div><div class="controls"><label class="sr-only" for="sort">Сортировка</label><select id="sort"><option value="name">По имени (А–Я)</option><option value="name-desc">По имени (Я–А)</option><option value="size-desc">По размеру ↓</option><option value="size">По размеру ↑</option></select><div class="view-toggle" role="group" aria-label="Вид файлов"><button id="list-view" aria-label="Список" title="Список" aria-pressed="true" class="active"><svg><use href="#i-list"/></svg></button><button id="grid-view" aria-label="Плитка" title="Плитка" aria-pressed="false"><svg><use href="#i-grid"/></svg></button></div></div></div>
           <div id="upload-status" class="upload-status" role="status" hidden><div class="upload-label"></div><progress max="100"></progress></div>
           <div id="drive-error" class="error-msg panel-error" role="alert" hidden></div>
-          <div id="loading" class="state"><span class="spinner"></span><p>Загружаем файлы…</p></div>
+          <div id="loading" class="loading-skeleton" role="status" aria-label="Загружаем файлы">
+            <div class="skeleton-row"><i></i><b></b><span></span></div>
+            <div class="skeleton-row"><i></i><b></b><span></span></div>
+            <div class="skeleton-row"><i></i><b></b><span></span></div>
+            <span class="sr-only">Загружаем файлы…</span>
+          </div>
           <div id="files-list" hidden></div>
-          <div id="empty" class="state" hidden><div class="empty-art"><svg><use href="#i-folder"/></svg><i></i><b></b></div><h2 id="empty-title">Здесь пока пусто</h2><p id="empty-note">Загрузите файлы или создайте папку.<br>Можно перетащить файлы прямо сюда.</p><button id="empty-upload" class="button secondary" type="button"><svg><use href="#i-upload"/></svg> Загрузить файлы</button></div>
+          <div id="empty" class="state" hidden><div class="empty-art"><span class="empty-orbit"></span><svg><use href="#i-folder"/></svg><i></i><b></b></div><h2 id="empty-title">Здесь пока пусто</h2><p id="empty-note">Загрузите файлы или создайте папку.<br>Можно перетащить файлы прямо сюда.</p><button id="empty-upload" class="button secondary" type="button"><svg><use href="#i-upload"/></svg> Загрузить файлы</button></div>
           <div class="panel-footer" id="list-count">—</div>
           <div id="drop-overlay" class="drop-overlay" hidden><svg><use href="#i-upload"/></svg><strong>Отпустите файлы, чтобы загрузить</strong></div>
         </div>
         <p class="help-note"><span class="hint-icon">i</span> Чтобы переместить, переименовать или удалить объект, откройте меню рядом с ним.</p>
       </section>
       <section id="share-view" class="content share-view" hidden>
-        <div class="heading-row"><div><span class="eyebrow">ОБМЕН ФАЙЛАМИ</span><h1>Передача файлов<span class="brand-dot">.</span></h1><p>Загрузите и получите ссылку на скачивание.</p></div></div>
-        <div class="share-card"><div class="share-drop" id="share-drop"><div class="share-art"><svg><use href="#i-link"/></svg></div><h2>Поделиться файлами</h2><p>Выберите файлы или перетащите их сюда.</p><button class="button primary" id="share-select" type="button"><svg><use href="#i-plus"/></svg> Выбрать файлы</button><input id="share-input" type="file" multiple hidden></div><ul id="share-files" class="share-files"></ul><div id="share-progress" class="upload-status" role="status" hidden><div class="upload-label"></div><progress max="100"></progress></div><div id="share-error" class="error-msg" role="alert" hidden></div><button id="share-upload" type="button" class="button primary full" disabled>Создать ссылку</button><div class="share-result" id="share-result" hidden><label for="share-url">Ссылка готова</label><div><input id="share-url" type="url" readonly><button id="copy-link" type="button" class="button secondary">Копировать</button></div><p id="share-expiry">Любой, у кого есть ссылка, сможет скачать файлы в течение 24 часов.</p><button id="revoke-link" type="button" class="button secondary">Отозвать ссылку</button></div><div class="revoke-form"><label for="revoke-url">Отозвать ранее созданную ссылку</label><div><input id="revoke-url" type="text" placeholder="Вставьте полную ссылку" autocomplete="off" spellcheck="false"><button id="revoke-old" type="button" class="button secondary">Отозвать</button></div></div></div>
+        <div class="heading-row share-hero">
+          <div class="hero-copy"><h1>Передача файлов<span class="brand-dot">.</span></h1><p>Загрузите и получите ссылку на скачивание.</p></div>
+          <div class="share-hero-icon" aria-hidden="true"><svg><use href="#i-link"/></svg></div>
+        </div>
+        <div class="sharing-layout"><div class="share-card"><div class="share-drop" id="share-drop"><div class="share-art"><svg><use href="#i-link"/></svg></div><h2>Поделиться файлами</h2><p>Выберите файлы или перетащите их сюда.</p><button class="button primary" id="share-select" type="button"><svg><use href="#i-plus"/></svg> Выбрать файлы</button><input id="share-input" type="file" multiple hidden></div><ul id="share-files" class="share-files"></ul><div id="share-progress" class="upload-status" role="status" hidden><div class="upload-label"></div><progress max="100"></progress></div><div id="share-error" class="error-msg" role="alert" hidden></div><button id="share-upload" type="button" class="button primary full" disabled>Создать ссылку</button><div class="share-result" id="share-result" hidden><label for="share-url">Ссылка готова</label><div><input id="share-url" type="url" readonly><button id="copy-link" type="button" class="button secondary">Копировать</button></div><p id="share-expiry">Любой, у кого есть ссылка, сможет скачать файлы в течение 24 часов.</p><button id="revoke-link" type="button" class="button secondary">Отозвать ссылку</button></div><div class="revoke-form"><label for="revoke-url">Отозвать ранее созданную ссылку</label><div><input id="revoke-url" type="text" placeholder="Вставьте полную ссылку" autocomplete="off" spellcheck="false"><button id="revoke-old" type="button" class="button secondary">Отозвать</button></div></div></div>
+          <aside class="share-guide" aria-label="Как работает передача файлов">
+            <span class="eyebrow">ПРОСТО И УДОБНО</span>
+            <h2>Поделиться за три шага</h2>
+            <ol>
+              <li><span>01</span><div><strong>Выберите файлы</strong><p>Можно загрузить несколько файлов сразу.</p></div></li>
+              <li><span>02</span><div><strong>Создайте ссылку</strong><p>Она действует в течение 24 часов.</p></div></li>
+              <li><span>03</span><div><strong>Перешлите получателю</strong><p>Любой, у кого есть ссылка, сможет скачать файлы.</p></div></li>
+            </ol>
+            <div class="share-guide-note"><svg><use href="#i-lock"/></svg><p>Вы можете отозвать ссылку в любое время.</p></div>
+          </aside>
+        </div>
       </section>
     </main>
   </div>
