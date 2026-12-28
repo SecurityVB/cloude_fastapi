@@ -190,10 +190,10 @@ def landing_page(token: str, row: Share) -> HTMLResponse:
     filename = html.escape(row.filename, quote=True)
     return HTMLResponse(f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Одноразовая ссылка | Cloude</title><link rel="stylesheet" href="/static/share-download.css"></head>
-<body><main><p class="brand">Cloude</p><h1>Одноразовая ссылка</h1>
+<title>Одноразовая ссылка | облако.</title><link rel="stylesheet" href="/static/share-download.css"></head>
+<body><main><p class="brand">облако<span>.</span></p><h1>Одноразовая ссылка</h1>
 <p class="filename">{filename}</p><p>Файл доступен для одного завершённого скачивания.
-Просмотр страницы не расходует ссылку. После передачи файла сервер удалит эту копию.</p>
+Просмотр страницы не расходует ссылку. Срок ожидания скачивания — до 24 часов с создания ссылки. После передачи файла сервер удалит эту копию.</p>
 <form method="post" action="/sharing/download/{token}"><button type="submit">Скачать файл</button></form>
 </main></body></html>""")
 

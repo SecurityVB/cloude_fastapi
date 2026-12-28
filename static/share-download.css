@@ -1,9 +1,10 @@
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f5f6fb;font:16px/1.6 system-ui,sans-serif;color:#232638}
-main{width:min(460px,100%);background:#fff;border:1px solid #e8e9f1;border-radius:20px;padding:32px;box-shadow:0 12px 40px #33315d12}
-.brand{font-weight:750;color:#6257df;letter-spacing:-.02em;margin:0}
+body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#eef2fa;font:16px/1.6 system-ui,sans-serif;color:#152038}
+main{width:min(460px,100%);background:#fff;border:1px solid #e0e6f4;border-radius:20px;padding:32px;box-shadow:0 12px 40px #15203812}
+.brand{font-weight:750;color:#152038;letter-spacing:-.02em;margin:0}
 h1{font-size:clamp(22px,6vw,28px);line-height:1.2;margin:16px 0}
-.filename{font-weight:650;overflow-wrap:anywhere;padding:12px 16px;background:#f5f6fb;border-radius:10px}
-button{border:0;border-radius:10px;background:#6257df;color:#fff;padding:14px 20px;width:100%;font:inherit;font-weight:650;cursor:pointer}
-button:focus-visible{outline:3px solid #9a92ff;outline-offset:3px}
-button:hover{background:#5043c8}
+.filename{font-weight:650;overflow-wrap:anywhere;padding:12px 16px;background:#eef2fa;border-radius:10px}
+button{border:0;border-radius:10px;background:#2456ed;color:#fff;padding:14px 20px;width:100%;font:inherit;font-weight:650;cursor:pointer}
+button:focus-visible{outline:3px solid #4c9dff;outline-offset:3px}
+button:hover{background:#1842ce}
+.brand span{color:#2456ed}
