@@ -82,7 +82,7 @@ const shareModes = {
   "1h": {label:"1 час", detail:"Ссылка действует 1 час. Получатель может скачивать файлы повторно до истечения срока."},
   "5h": {label:"5 часов", detail:"Ссылка действует 5 часов. Получатель может скачивать файлы повторно до истечения срока."},
   "24h": {label:"24 часа", detail:"Ссылка действует 24 часа. Получатель может скачивать файлы повторно до истечения срока."},
-  "once": {label:"Одноразовая", detail:"Ссылка ждёт скачивания до 24 часов. После завершения передачи сервером копия удаляется, а исходные файлы остаются. Простое открытие ссылки не расходует её."}
+  "once": {label:"Одноразовая", detail:"Ссылка ждёт скачивания до 3 часов. После завершения передачи сервером копия удаляется, а исходные файлы остаются. Простое открытие ссылки не расходует её."}
 };
 function selectedShareMode() {
   const mode = document.querySelector('input[name="share-lifetime"]:checked')?.value;
@@ -442,7 +442,7 @@ async function publishShare(){
     $("share-mode-badge").classList.toggle("once-badge", oneTime);
     $("share-expiry").textContent = validExpiry ?
       (oneTime ? "Скачать можно до " : "Действует до ") + new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short"}).format(expiry) + "." :
-      confirmedMode ? "Срок ссылки: " + (oneTime ? "одноразовая, до 24 часов в ожидании" : shareModes[actualMode].label) + "." : "Срок не подтверждён сервером.";
+      confirmedMode ? "Срок ссылки: " + (oneTime ? "одноразовая, до 3 часов в ожидании" : shareModes[actualMode].label) + "." : "Срок не подтверждён сервером.";
     $("share-result-note").textContent = !confirmedMode ?
       "Сервер не подтвердил выбранный режим. Не передавайте ссылку до проверки; её можно отозвать ниже." :
       oneTime ? "Скачивание возможно один раз. После завершения передачи сервером копия удалится. Исходные файлы останутся." :
