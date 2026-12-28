@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f6f7fb">
+  <title>Облако — ваши файлы</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <svg class="svg-defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18h11a4.5 4.5 0 0 0 .4-9 6.5 6.5 0 0 0-12.5 1.1A4 4 0 0 0 7 18Z"/></symbol>
+    <symbol id="i-drive" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 14h18m-14 3h.01m3 0h.01"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13.5a4.5 4.5 0 0 0 6.4 0l3.1-3.1a4.5 4.5 0 0 0-6.4-6.4l-1.6 1.6m2.5 4.9a4.5 4.5 0 0 0-6.4 0l-3.1 3.1a4.5 4.5 0 0 0 6.4 6.4l1.6-1.6"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v10H3Z"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M5 3h9l5 5v13H5Zm8 0v6h6M8 14h8m-8 3h6"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m3 17 5-5 4 4 4-6 5 7"/></symbol>
+    <symbol id="i-video" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="m16 10 5-3v10l-5-3"/></symbol>
+    <symbol id="i-music" viewBox="0 0 24 24"><path d="M9 18V5l11-2v13M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2"/><ellipse cx="17" cy="16" rx="3" ry="2"/></symbol>
+    <symbol id="i-archive" viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M11 3h3m-3 3h3m-3 3h3m-3 3h3m-3 3v3h3v-3"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12m-5-5 5 5 5-5M4 17v3h16v-3"/></symbol>
+    <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="m13 5-7 7 7 7M6 12h15"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="m15 4 5 5-11 11H4v-5Zm-2 2 5 5"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M3 7h8l2 2h8v11H3Zm8 8h7m-3-3 3 3-3 3"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18M8 6V3h8v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H4v16h6m4-13 5 5-5 5M8 12h11"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 6v5h-5m5 0a8 8 0 1 0-1.5 5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></symbol>
+  </svg>
+
+  <main id="auth" class="auth-layout" hidden>
+    <section class="auth-hero"><div class="brand"><span class="brandmark"><svg><use href="#i-cloud"/></svg></span><span>облако<span class="brand-dot">.</span></span></div>
+      <div class="auth-message"><span class="eyebrow hero-label">ЛИЧНОЕ ПРОСТРАНСТВО</span><h1>Всё важное.<br>В одном месте.</h1><p>Храните, организуйте и передавайте файлы в собственном облаке.</p>
+        <div class="hero-illustration" aria-hidden="true"><div class="orbit o1"></div><div class="orbit o2"></div><div class="hero-file hf1"><svg><use href="#i-folder"/></svg></div><div class="hero-file hf2"><svg><use href="#i-image"/></svg></div><div class="hero-file hf3"><svg><use href="#i-lock"/></svg></div><div class="hero-cloud"><svg><use href="#i-cloud"/></svg></div></div>
+      </div><span class="hero-foot">Ваши файлы · Ваше пространство</span>
+    </section>
+    <section class="auth-form-area">
+      <div class="auth-card">
+        <div class="brand mobile-brand"><span class="brandmark"><svg><use href="#i-cloud"/></svg></span>облако<span class="brand-dot">.</span></div>
+        <span class="eyebrow">ВАШЕ ОБЛАКО</span><h2 id="auth-title">С возвращением</h2><p id="auth-subtitle">Войдите, чтобы продолжить работу с файлами.</p>
+        <div class="auth-tabs" role="group" aria-label="Вход или регистрация"><button id="login-tab" class="active" type="button" aria-pressed="true">Вход</button><button id="register-tab" type="button" aria-pressed="false">Регистрация</button></div>
+        <form id="auth-form">
+          <label for="username">Имя пользователя</label><input id="username" name="username" autocomplete="username" required placeholder="Введите логин">
+          <div id="email-field" hidden><label for="email">Электронная почта</label><input id="email" type="email" name="email" autocomplete="email" disabled placeholder="mail@example.com"></div>
+          <label for="password">Пароль</label><input id="password" type="password" name="password" autocomplete="current-password" required placeholder="Введите пароль">
+          <div id="auth-error" class="error-msg" role="alert" hidden></div>
+          <button type="submit" class="button primary auth-submit" id="auth-submit">Войти <svg><use href="#i-chevron"/></svg></button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <div id="workspace" class="workspace" hidden>
+    <aside id="sidebar" class="sidebar">
+      <div class="brand"><span class="brandmark"><svg><use href="#i-cloud"/></svg></span><span>облако<span class="brand-dot">.</span></span></div>
+      <div class="nav-caption">ПРОСТРАНСТВО</div>
+      <nav aria-label="Разделы"><button class="nav-item active" id="nav-drive" type="button"><svg><use href="#i-drive"/></svg> Мои файлы</button><button class="nav-item" id="nav-share" type="button"><svg><use href="#i-link"/></svg> Передача файлов</button></nav>
+      <div class="sidebar-bottom">
+        <div class="storage-card"><div class="storage-top"><span class="storage-icon"><svg><use href="#i-drive"/></svg></span><span>Хранилище</span></div><div class="storage-numbers" id="quota-text">—</div><div class="storage-track" role="progressbar" aria-label="Использованное место" aria-valuemin="0" aria-valuemax="100"><span id="quota-bar"></span></div><small id="quota-free">Проверяем свободное место</small></div>
+        <div id="profile" class="profile"><div class="avatar" id="avatar">—</div><div class="profile-info"><strong id="profile-name">—</strong><small id="profile-email"></small></div><button id="logout" class="icon-button" title="Выйти" aria-label="Выйти"><svg><use href="#i-logout"/></svg></button></div>
+      </div>
+    </aside>
+    <button id="nav-mask" class="nav-mask" aria-label="Закрыть меню" hidden></button>
+    <main class="main">
+      <header class="topbar"><button id="mobile-nav" class="icon-button mobile-nav" type="button" aria-label="Открыть меню"><svg><use href="#i-menu"/></svg></button><div class="top-title"><span>Личное пространство</span><span class="top-divider"></span><strong id="section-title">Мои файлы</strong></div><div class="top-right"><span class="private-badge"><svg><use href="#i-lock"/></svg> Облако</span></div></header>
+      <section id="drive-view" class="content">
+        <div class="heading-row"><div><span class="eyebrow">ВАШЕ ПРОСТРАНСТВО</span><h1>Мои файлы<span class="brand-dot">.</span></h1><p>Все ваши документы и файлы под рукой.</p></div><div class="actions"><button id="mkdir" class="button secondary" type="button"><svg><use href="#i-plus"/></svg> Новая папка</button><button id="upload" class="button primary" type="button"><svg><use href="#i-upload"/></svg> Загрузить</button><input id="upload-input" type="file" multiple hidden></div></div>
+        <div class="drive-panel" id="drop-zone">
+          <div class="panel-top"><nav id="breadcrumbs" class="breadcrumbs" aria-label="Путь к папке"></nav><button id="refresh" class="icon-button" aria-label="Обновить список" title="Обновить"><svg><use href="#i-refresh"/></svg></button></div>
+          <div class="toolbar"><div class="search-wrap"><svg><use href="#i-search"/></svg><input id="search" type="search" placeholder="Поиск в папке" aria-label="Поиск в папке" autocomplete="off"></div><div class="controls"><label class="sr-only" for="sort">Сортировка</label><select id="sort"><option value="name">По имени (А–Я)</option><option value="name-desc">По имени (Я–А)</option><option value="size-desc">По размеру ↓</option><option value="size">По размеру ↑</option></select><div class="view-toggle" role="group" aria-label="Вид файлов"><button id="list-view" aria-label="Список" title="Список" aria-pressed="true" class="active"><svg><use href="#i-list"/></svg></button><button id="grid-view" aria-label="Плитка" title="Плитка" aria-pressed="false"><svg><use href="#i-grid"/></svg></button></div></div></div>
+          <div id="upload-status" class="upload-status" role="status" hidden><div class="upload-label"></div><progress max="100"></progress></div>
+          <div id="drive-error" class="error-msg panel-error" role="alert" hidden></div>
+          <div id="loading" class="state"><span class="spinner"></span><p>Загружаем файлы…</p></div>
+          <div id="files-list" hidden></div>
+          <div id="empty" class="state" hidden><div class="empty-art"><svg><use href="#i-folder"/></svg><i></i><b></b></div><h2 id="empty-title">Здесь пока пусто</h2><p id="empty-note">Загрузите файлы или создайте папку.<br>Можно перетащить файлы прямо сюда.</p><button id="empty-upload" class="button secondary" type="button"><svg><use href="#i-upload"/></svg> Загрузить файлы</button></div>
+          <div class="panel-footer" id="list-count">—</div>
+          <div id="drop-overlay" class="drop-overlay" hidden><svg><use href="#i-upload"/></svg><strong>Отпустите файлы, чтобы загрузить</strong></div>
+        </div>
+        <p class="help-note"><span class="hint-icon">i</span> Чтобы переместить, переименовать или удалить объект, откройте меню рядом с ним.</p>
+      </section>
+      <section id="share-view" class="content share-view" hidden>
+        <div class="heading-row"><div><span class="eyebrow">ОБМЕН ФАЙЛАМИ</span><h1>Передача файлов<span class="brand-dot">.</span></h1><p>Загрузите и получите ссылку на скачивание.</p></div></div>
+        <div class="share-card"><div class="share-drop" id="share-drop"><div class="share-art"><svg><use href="#i-link"/></svg></div><h2>Поделиться файлами</h2><p>Выберите файлы или перетащите их сюда.</p><button class="button primary" id="share-select" type="button"><svg><use href="#i-plus"/></svg> Выбрать файлы</button><input id="share-input" type="file" multiple hidden></div><ul id="share-files" class="share-files"></ul><div id="share-progress" class="upload-status" role="status" hidden><div class="upload-label"></div><progress max="100"></progress></div><div id="share-error" class="error-msg" role="alert" hidden></div><button id="share-upload" type="button" class="button primary full" disabled>Создать ссылку</button><div class="share-result" id="share-result" hidden><label for="share-url">Ссылка готова</label><div><input id="share-url" type="url" readonly><button id="copy-link" type="button" class="button secondary">Копировать</button></div><p>Любой, у кого есть ссылка, сможет скачать файлы в течение 24 часов.</p><button id="revoke-link" type="button" class="button secondary">Отозвать ссылку</button></div></div>
+      </section>
+    </main>
+  </div>
+  <dialog id="action-dialog"><form id="action-form"><div class="dialog-title"><h2 id="dialog-title"></h2><button class="icon-button" type="button" id="cancel-dialog" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></div><p id="dialog-note"></p><div id="dialog-input-wrap"><label id="dialog-label" for="dialog-input">Название</label><input id="dialog-input" autocomplete="off" maxlength="255"></div><div id="dialog-error" class="error-msg" role="alert" hidden></div><div class="dialog-buttons"><button id="dialog-cancel" class="button secondary" type="button">Отмена</button><button id="dialog-submit" class="button primary" type="submit">Сохранить</button></div></form></dialog>
+  <div id="item-menu" class="item-menu" role="menu" hidden></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <div id="startup" class="startup state"><div class="brand"><span class="brandmark"><svg><use href="#i-cloud"/></svg></span>облако<span class="brand-dot">.</span></div><span class="spinner"></span></div>
+</body>
+</html>
