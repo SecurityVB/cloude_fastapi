@@ -96,6 +96,7 @@ function updateShareMode() {
 function clearShareResult() {
   state.shareId = null;
   $("share-url").value = "";
+  $("copy-link").disabled = false;
   $("share-mode-badge").textContent = "";
   $("share-mode-badge").classList.remove("once-badge");
   $("share-expiry").textContent = "";
@@ -432,19 +433,25 @@ async function publishShare(){
     if(typeof id!=="string"||!/^[a-zA-Z0-9_-]+$/.test(id))throw new Error("Сервер не вернул корректную ссылку.");
     state.shareId=id;
     $("share-url").value=location.origin+"/sharing/download/"+encodeURIComponent(id);
-    const actualMode = Object.hasOwn(shareModes, result.lifetime) ? result.lifetime : mode;
-    const oneTime = result.one_time === true || actualMode === "once";
+    const actualMode = Object.hasOwn(shareModes, result.lifetime) ? result.lifetime : null;
+    const confirmedMode = actualMode === mode && result.one_time === (mode === "once");
+    const oneTime = confirmedMode && actualMode === "once";
     const expiry = new Date(Number(result.expires_at) * 1000);
     const validExpiry = !Number.isNaN(expiry.getTime()) && expiry.getTime() > 0;
-    $("share-mode-badge").textContent = oneTime ? shareModes.once.label : shareModes[actualMode].label;
+    $("share-mode-badge").textContent = confirmedMode ? shareModes[actualMode].label : "Режим не подтверждён";
     $("share-mode-badge").classList.toggle("once-badge", oneTime);
     $("share-expiry").textContent = validExpiry ?
       (oneTime ? "Скачать можно до " : "Действует до ") + new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short"}).format(expiry) + "." :
-      "Срок ссылки: " + (oneTime ? "одноразовая, до 24 часов в ожидании" : shareModes[actualMode].label) + ".";
-    $("share-result-note").textContent = oneTime ?
-      "Скачивание возможно один раз. После завершения передачи сервером копия удалится. Исходные файлы останутся." :
+      confirmedMode ? "Срок ссылки: " + (oneTime ? "одноразовая, до 24 часов в ожидании" : shareModes[actualMode].label) + "." : "Срок не подтверждён сервером.";
+    $("share-result-note").textContent = !confirmedMode ?
+      "Сервер не подтвердил выбранный режим. Не передавайте ссылку до проверки; её можно отозвать ниже." :
+      oneTime ? "Скачивание возможно один раз. После завершения передачи сервером копия удалится. Исходные файлы останутся." :
       "Любой, у кого есть ссылка, сможет скачать файлы до истечения срока.";
-    show($("share-result"));state.shareFiles=[];$("share-files").replaceChildren();toast("Ссылка создана");quota();
+    $("copy-link").disabled = !confirmedMode || !validExpiry;
+    show($("share-result"));state.shareFiles=[];$("share-files").replaceChildren();
+    $("share-result").scrollIntoView({block:"nearest", behavior:"auto"});
+    toast(confirmedMode ? "Ссылка создана" : "Режим ссылки не подтверждён", !confirmedMode);
+    quota();
   }catch(e){if(version===state.version)message("share-error",e.message);}
   finally{sharingBusy=false;$("share-upload").disabled=!state.shareFiles.length;$("share-upload").textContent="Создать ссылку";$("share-select").disabled=false;$("share-input").disabled=false;$("share-input").value="";$("share-lifetime").disabled=false;}
 }
