@@ -15,3 +15,14 @@ macOS example from the test checkout:
 Run without `--chrome` for API/migration tests only. This does **not** substitute for the release browser gate. All share tests create synthetic local-only HTTP URLs; never publish them.
 
 A release may proceed only with a passing exact integrated SHA; production backup/deployment and target architecture/runtime gates remain separate. Existing historical baseline `4315063` failed concrete input and error-handling assertions, so the baseline is not an acceptance candidate.
+
+## Share lifetime acceptance
+
+The existing smoke test exercises the current browser and all historical API scenarios. The new isolated suite verifies all expiry choices, explicit one-time consumption, anonymous recipient access, GET/prefetch/HEAD nonconsumption, Origin/Range rejection, parallel requests, ZIP bytes, actual private-file preservation, synthetic expiry and cleanup, durable claim recovery, ambiguous client abort semantics, and migration from the preceding real v1.0.1 source with its live synthetic session and share.
+
+```sh
+/path/to/venv/bin/python tests/acceptance/share_lifetime.py --repo /path/to/candidate \
+  --pg-bin /Applications/Postgres.app/Contents/Versions/latest/bin
+```
+
+Run `smoke.py --chrome ...` as well; the real browser chooses the lifetime, creates a link, logs out, opens the anonymous landing page, presses its explicit download button, verifies the downloaded file bytes and then checks link invalidation. Only a temporary localhost fixture is shared. The old release Git object `cd39ebb` must be available locally for upgrade validation; no real records are needed.

@@ -68,7 +68,39 @@ try {
   await click('#nav-share');await awaitUntil(()=>visible('#share-select'),'authenticated share screen');
   const shareNode=await call('DOM.querySelector',{nodeId:(await call('DOM.getDocument')).root.nodeId,selector:'#share-input'});await call('DOM.setFileInputFiles',{files:[fixture2],nodeId:shareNode.nodeId});await awaitUntil(()=>evaluate(`!document.getElementById('share-upload').disabled`),'share fixture selected');await click('#share-upload');await awaitUntil(()=>visible('#share-result'),'share link displayed');await snap('desktop-sharing');
   const shareUrl=await evaluate(`document.getElementById('share-url').value`);assert.ok(shareUrl.startsWith(base+'/sharing/download/'));assert.equal(await (await fetch(shareUrl)).text(),'QA browser fixture data');
-  await click('#revoke-link');await awaitUntil(async()=> (await fetch(shareUrl)).status===404,'revoked link fails');await click('#nav-drive');
+  await click('#revoke-link');await awaitUntil(async()=> (await fetch(shareUrl)).status===404,'revoked link fails');
+  // New lifetime choices are exercised through the actual radio elements (not an API shortcut).
+  assert.equal(await evaluate(`document.querySelector('input[name="share-lifetime"]:checked').value`),'24h');
+  for(const mode of ['10m','1h','5h','24h','once']) {
+    await click(`input[name="share-lifetime"][value="${mode}"]`);
+    assert.equal(await evaluate(`document.querySelector('input[name="share-lifetime"]:checked').value`),mode);
+  }
+  await snap('share-lifetime-once-selected');
+  await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await sleep(350);await snap('share-lifetime-once-mobile');
+  assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth+2`),'mobile lifetime picker width');
+  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(350);
+  const oneFixture=join(dir,'qa-once-fixture.txt');await writeFile(oneFixture,'actual one-time browser bytes');
+  const onceNode=await call('DOM.querySelector',{nodeId:(await call('DOM.getDocument')).root.nodeId,selector:'#share-input'});
+  await call('DOM.setFileInputFiles',{files:[oneFixture],nodeId:onceNode.nodeId});await awaitUntil(()=>evaluate(`!document.getElementById('share-upload').disabled`),'one-time file selected');
+  await click('#share-upload');await awaitUntil(()=>visible('#share-result'),'one-time link created');
+  const oneUrl=await evaluate(`document.getElementById('share-url').value`);assert.ok(oneUrl.startsWith(base+'/sharing/download/'));
+  assert.notEqual(oneUrl,shareUrl);await snap('share-once-result');
+  const landing=await fetch(oneUrl);assert.equal(landing.status,200);assert.ok(landing.headers.get('content-type').includes('text/html'));
+  assert.equal((await fetch(oneUrl,{method:'HEAD'})).status,200);
+  // Anonymous recipient: log out before navigating. Download destination is separate from original fixture.
+  await click('#logout');await awaitUntil(()=>visible('#auth'),'owner logged out before recipient download');
+  const downloads=join(dir,'downloads');await mkdir(downloads);await call('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
+  await call('Page.navigate',{url:oneUrl});await awaitUntil(()=>evaluate(`document.querySelector('form[method="post" i] button')?.getClientRects().length`),'one-time landing explicit download');
+  await snap('share-once-landing');
+  // Opening the page did not consume it; the actual button initiates a browser attachment transfer.
+  assert.equal((await fetch(oneUrl)).status,200);
+  await click('form[method="post" i] button');
+  await awaitUntil(async()=>String(await readFile(join(downloads,'qa-once-fixture.txt')))==='actual one-time browser bytes','anonymous real browser one-time downloaded bytes');
+  await awaitUntil(async()=>[404,410].includes((await fetch(oneUrl)).status),'consumed one-time link invalid');
+  await call('Page.navigate',{url:base+'/'});await awaitUntil(()=>visible('#auth'),'recipient returns to login');
+  await fill('#username',username);await fill('#password','QA-123456789-test');await click('#auth-submit');await awaitUntil(()=>textPresent('qa-second.txt'),'original personal file unchanged after share consumption');
+  await click('#nav-drive');
   // Responsive screen must fit viewport and reveal workspace navigation.
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await awaitUntil(()=>visible('#mobile-nav'),'mobile navigation visible');await awaitUntil(()=>evaluate(`document.getElementById('sidebar').getBoundingClientRect().right<=1`),'mobile sidebar settled');await snap('mobile-workspace');
@@ -77,7 +109,7 @@ try {
   await fill('#username',username);await fill('#password','wrong-password');await click('#auth-submit');await awaitUntil(()=>visible('#auth-error'),'wrong credentials shown');
   await fill('#password','QA-123456789-test');await click('#auth-submit');await awaitUntil(()=>textPresent('qa-second.txt'),'login restores file');
   assert.deepEqual(jsErrors,[],'Uncaught browser runtime errors');
-  console.log('Browser E2E PASS: registration, profile, folder, upload, rename, move, download bytes, delete, grid/list/filter, reload, share download/revoke, mobile width, logout, failed/correct re-login');
+  console.log('Browser E2E PASS: registration, profile, folder, upload, rename, move, download bytes, delete, grid/list/filter, reload, share lifetime choices / anonymous one-time real browser download / link invalidation, mobile width, logout, failed/correct re-login');
 } finally {
   ws?.close();browser.kill();await sleep(300);await rm(dir,{recursive:true,force:true});
 }
