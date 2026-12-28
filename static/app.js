@@ -49,13 +49,14 @@ const state = { user:null, path:"/", items:[], view:"list", auth:"login", sectio
 let uploadBusy = false, sharingBusy = false, dialogBusy = false;
 async function api(path, options = {}) {
   const { ignore401 = false, ...init } = options;
+  const version = state.version;
   let response;
   try { response = await fetch(path, { ...init, credentials:"same-origin", cache:"no-store" }); }
   catch { throw new ApiError(0, "Нет соединения с сервером. Проверьте подключение."); }
   let payload = null;
   try { payload = await response.json(); } catch {}
   if (!response.ok) {
-    if (response.status === 401 && !ignore401) expire();
+    if (response.status === 401 && !ignore401 && version === state.version) expire();
     throw new ApiError(response.status, errorText(payload, response.status));
   }
   return payload;
@@ -77,7 +78,7 @@ function formatBytes(n) {
 function resetShare() {
   state.shareFiles = []; state.shareId = null;
   $("share-files").replaceChildren();
-  $("share-url").value = "";
+  $("share-url").value = ""; $("revoke-url").value = "";
   $("share-upload").disabled = true;
   show($("share-result"), false);
   message("share-error", "");
@@ -328,14 +329,14 @@ function uploadRequest(endpoint, files, progressElement) {
   show(progressElement); const progress=progressElement.querySelector("progress"), label=progressElement.querySelector(".upload-label");
   progress.removeAttribute("value");label.textContent="Загружаем файлы…";
   return new Promise((resolve,reject)=>{
-    const xhr=new XMLHttpRequest();xhr.open("POST",endpoint);
+    const xhr=new XMLHttpRequest(); const version=state.version; xhr.open("POST",endpoint);
     xhr.upload.onprogress=e=>{
       if(e.lengthComputable){const p=Math.min(100,Math.round(e.loaded/e.total*100));progress.value=p;label.textContent=p===100?"Сервер сохраняет файлы…":"Загрузка: "+p+"%";}
     };
     xhr.onload=()=>{
       let result=null;try{result=JSON.parse(xhr.responseText);}catch{}
       if(xhr.status>=200&&xhr.status<300)resolve(result);
-      else {if(xhr.status===401)expire();reject(new ApiError(xhr.status,errorText(result,xhr.status)));}
+      else {if(xhr.status===401&&version===state.version)expire();reject(new ApiError(xhr.status,errorText(result,xhr.status)));}
     };
     xhr.onerror=()=>reject(new ApiError(0,"Нет соединения с сервером."));
     xhr.onabort=()=>reject(new ApiError(0,"Загрузка прервана."));
@@ -371,7 +372,7 @@ async function publishShare(){
     if(typeof id!=="string"||!/^[a-zA-Z0-9_-]+$/.test(id))throw new Error("Сервер не вернул корректную ссылку.");
     state.shareId=id;
     $("share-url").value=location.origin+"/sharing/download/"+encodeURIComponent(id);
-    show($("share-result"));state.shareFiles=[];$("share-files").replaceChildren();toast("Ссылка создана");
+    show($("share-result"));state.shareFiles=[];$("share-files").replaceChildren();toast("Ссылка создана");quota();
   }catch(e){if(version===state.version)message("share-error",e.message);}
   finally{sharingBusy=false;$("share-upload").disabled=!state.shareFiles.length;$("share-select").disabled=false;$("share-input").disabled=false;$("share-input").value="";}
 }
@@ -380,12 +381,28 @@ async function copyLink(){
   try{await navigator.clipboard.writeText(link.value);toast("Ссылка скопирована");}
   catch{link.focus();link.select();toast("Скопируйте выделенную ссылку вручную.");}
 }
-async function revokeLink(){
-  if(!state.shareId)return;
-  $("revoke-link").disabled=true;
-  try{await api("/sharing/"+encodeURIComponent(state.shareId),{method:"DELETE"});resetShare();toast("Ссылка отозвана");}
-  catch(e){message("share-error",e.message);}
-  finally{$("revoke-link").disabled=false;}
+async function revokeLink(id=state.shareId){
+  if(!id)return;
+  const version=state.version;
+  $("revoke-link").disabled=true;$("revoke-old").disabled=true;
+  message("share-error","");
+  try{
+    await api("/sharing/"+encodeURIComponent(id),{method:"DELETE"});
+    if(version!==state.version)return;
+    if(id===state.shareId){state.shareId=null;show($("share-result"),false);$("share-url").value="";}
+    $("revoke-url").value="";
+    toast("Ссылка отозвана");quota();
+  }
+  catch(e){if(version===state.version)message("share-error",e.message);}
+  finally{$("revoke-link").disabled=false;$("revoke-old").disabled=false;}
+}
+function revokeOld(){
+  try{
+    const parsed=new URL($("revoke-url").value.trim());
+    const match=parsed.pathname.match(/^\/sharing\/download\/([A-Za-z0-9_-]+)$/);
+    if(parsed.origin!==location.origin||!match||parsed.search||parsed.hash||parsed.username||parsed.password)throw Error();
+    revokeLink(match[1]);
+  }catch{message("share-error","Вставьте полную ссылку, созданную в этом облаке.");}
 }
 function transferDrop(el,handler,classTarget){
   let depth=0;
@@ -404,7 +421,7 @@ $("mkdir").addEventListener("click",()=>openDialog("mkdir"));$("upload").addEven
 $("upload-input").addEventListener("change",e=>uploadFiles(e.target.files));transferDrop($("drop-zone"),uploadFiles,v=>show($("drop-overlay"),v));
 $("share-select").addEventListener("click",()=>$("share-input").click());$("share-input").addEventListener("change",e=>selectShare(e.target.files));
 transferDrop($("share-drop"),selectShare,v=>$("share-drop").classList.toggle("dragging",v));
-$("share-upload").addEventListener("click",publishShare);$("copy-link").addEventListener("click",copyLink);$("revoke-link").addEventListener("click",revokeLink);
+$("share-upload").addEventListener("click",publishShare);$("copy-link").addEventListener("click",copyLink);$("revoke-link").addEventListener("click",()=>revokeLink());$("revoke-old").addEventListener("click",revokeOld);
 $("cancel-dialog").addEventListener("click",closeDialog);$("dialog-cancel").addEventListener("click",closeDialog);$("action-form").addEventListener("submit",dialogSubmit);
 $("action-dialog").addEventListener("cancel",e=>{if(dialogBusy)e.preventDefault();});
 document.addEventListener("click",e=>{if(!$("item-menu").contains(e.target))closeMenu();});

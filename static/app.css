@@ -34,3 +34,5 @@ dialog{border:1px solid var(--line);border-radius:17px;padding:23px;width:min(43
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation-duration:1ms!important}}
 
 #revoke-link { margin-top: 12px; }
+.revoke-form{border-top:1px solid var(--line);margin-top:22px;padding-top:18px}.revoke-form label{display:block;font-size:12px;font-weight:650;color:#5b6277;margin-bottom:8px}.revoke-form>div{display:flex;gap:8px}.revoke-form input{border:1px solid #e1e4ee;border-radius:9px;background:#fafbfe;min-width:0;width:100%;padding:11px 13px}.revoke-form>div>button{flex:none}
+@media(max-width:420px){.revoke-form>div{flex-wrap:wrap}.revoke-form>div>button{width:100%}}
