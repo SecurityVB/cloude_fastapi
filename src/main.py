@@ -7,6 +7,7 @@ from src.sharing.service import purge_expired
 from src.database.database import engine
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
+
 from src.storage_check import verify_storage
 from src.http_security import enforce_same_origin
 from src.config import MAX_UPLOAD_REQUEST_BYTES, BASE_DIR, ENABLE_DOCS
@@ -15,6 +16,7 @@ from src.sharing.router import FilesRouter
 from src.users.router import UsersRouter
 from src.catalogs.router import CatalogsRouter
 
+
 async def cleanup_loop():
     while True:
         try:
@@ -22,6 +24,7 @@ async def cleanup_loop():
         except Exception:
             logging.getLogger(__name__).exception("Failed to purge expired shares")
         await asyncio.sleep(60)
+
 
 @asynccontextmanager
 async def lifespan(app):
@@ -43,6 +46,8 @@ app.add_middleware(UploadSizeLimit, max_bytes=MAX_UPLOAD_REQUEST_BYTES)
 app.middleware("http")(enforce_same_origin)
 
 @app.get("/health", include_in_schema=False)
+
+
 async def health():
     return {"status": "ok"}
 

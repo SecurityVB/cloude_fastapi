@@ -6,7 +6,9 @@ from fastapi import HTTPException
 from starlette.datastructures import Headers
 from starlette.requests import Request
 from starlette.responses import JSONResponse
+
 from src.users.jwt import verify_jwt
+
 
 class UploadSizeLimit:
     def __init__(self, app, max_bytes: int):
@@ -26,7 +28,7 @@ class UploadSizeLimit:
             try:
                 verify_jwt(Request(scope).cookies.get("access_token", ""))
             except ValueError:
-                return await JSONResponse({"detail":"Не авторизован"}, status_code=401)(scope, receive, send)
+                return await JSONResponse({"detail": "Не авторизован"}, status_code=401)(scope, receive, send)
         length = Headers(scope=scope).get("content-length")
         if length and length.isdigit() and int(length) > maximum:
             return await JSONResponse({"detail": detail}, status_code=413)(scope, receive, send)
@@ -45,7 +47,7 @@ class UploadSizeLimit:
                 reserve = (int(length) if length and length.isdigit() else maximum) * 2
                 async with self.reserve_lock:
                     if shutil.disk_usage(tempfile.gettempdir()).free < MIN_DISK_FREE_BYTES + self.reserved + reserve:
-                        return await JSONResponse({"detail":"Недостаточно места для загрузки"}, status_code=507)(scope, receive, send)
+                        return await JSONResponse({"detail": "Недостаточно места для загрузки"}, status_code=507)(scope, receive, send)
                     self.reserved += reserve
                 try:
                     await self.app(scope, limited_receive, send)

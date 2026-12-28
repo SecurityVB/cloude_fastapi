@@ -4,6 +4,7 @@ Never delete or reconstruct a user's data on startup. A failed check means
 the operator must inspect the database and storage backup together.
 """
 from sqlalchemy import select
+
 from src.config import BASE_DIR
 from src.catalogs.config import UCATALOGS_DIR
 from src.sharing.config import UFILES_DIR
@@ -12,6 +13,7 @@ from src.users.schemas import User
 from src.sharing.schemas import Share
 from src.catalogs.utils import file_path, user_root
 from src.database.database import SesMaker
+
 
 async def verify_storage():
     static = (BASE_DIR / "static").resolve()
@@ -27,7 +29,7 @@ async def verify_storage():
         for user in users:
             try:
                 root = user_root(user)
-                expected = {file_path(user, row):row.size_bytes for row in files if row.owner == user.id}
+                expected = {file_path(user, row): row.size_bytes for row in files if row.owner == user.id}
                 actual = set()
                 for entry in root.rglob("*"):
                     if entry.is_symlink():
@@ -43,7 +45,7 @@ async def verify_storage():
         expected_roots = {user.directory for user in users}
         if {entry.name for entry in UCATALOGS_DIR.iterdir()} != expected_roots:
             raise RuntimeError("Untracked catalog data/staging detected; inspect before restart")
-        expected_shares = {s.token_hash:s.size_bytes for s in shares}
+        expected_shares = {s.token_hash: s.size_bytes for s in shares}
         for entry in UFILES_DIR.iterdir():
             if entry.is_symlink() or not entry.is_file() or entry.name not in expected_shares or entry.stat().st_size != expected_shares[entry.name]:
                 raise RuntimeError("Untracked or inconsistent share data; inspect before restart")

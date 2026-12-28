@@ -1,5 +1,6 @@
 from sqlalchemy import BigInteger, String, ForeignKey, CheckConstraint
 from sqlalchemy.orm import Mapped, mapped_column
+
 from src.database.database import Base
 
 
@@ -32,6 +33,8 @@ class Role(Base):
 
     name: Mapped[str] = mapped_column(String(20), primary_key=True)
     limit_bytes: Mapped[int] = mapped_column(BigInteger)
+
+
 class AuthSession(Base):
     __tablename__ = "auth_sessions"
     token_hash: Mapped[str] = mapped_column(String(64), primary_key=True)

@@ -1,12 +1,14 @@
+import logging
+import shutil
 from pathlib import Path
 from tempfile import mkdtemp
 from uuid import uuid4
-import shutil
-import logging
 
-from fastapi import HTTPException
+from fastapi import HTTPException, UploadFile
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 from starlette.responses import FileResponse
+
 from src.catalogs.config import UCATALOGS_DIR
 from src.catalogs.models import CatalogItem
 from src.catalogs.schemas import File
@@ -15,18 +17,26 @@ from src.catalogs.utils import (
     user_root, catalog_path, ensure_dir, display_path, folder_key, validate_name, file_path,
 )
 from src.users.repository import quota, lock_user, global_storage_usage
+from src.users.schemas import User
 from src.config import GLOBAL_STORAGE_LIMIT_BYTES, MIN_DISK_FREE_BYTES
 
 OK = {"status": "200"}
 
-def conflict():
+
+def conflict() -> HTTPException:
     return HTTPException(409, "Файл или каталог с таким именем уже существует")
 
-async def get_quota(user, session):
-    used, limit = await quota(user.id, session)
-    return {"available_bytes": max(0, limit-used), "used_bytes": used, "limit_bytes": limit}
 
-async def content(user, path, session):
+async def get_quota(user: User, session: AsyncSession) -> dict:
+    used, limit = await quota(user.id, session)
+    return {"available_bytes": max(0, limit - used), "used_bytes": used, "limit_bytes": limit}
+
+
+async def content(
+        user: User,
+        path: str,
+        session: AsyncSession
+) -> dict:
     user = await lock_user(user.id, session)
     root = user_root(user)
     directory = ensure_dir(catalog_path(user, path))
@@ -40,16 +50,27 @@ async def content(user, path, session):
             items.append(CatalogItem(name=file.filename, type="file", path=display_path(root, directory / file.filename),
                                      id=file.id, size_bytes=file.size_bytes))
     items.sort(key=lambda i: (i.type != "directory", i.name.casefold()))
-    return {**OK, "files":[i.name for i in items], "items":[i.model_dump() for i in items]}
+    return {**OK, "files": [i.name for i in items], "items": [i.model_dump() for i in items]}
 
-def assert_name_free(directory, name, rows, ignore=None):
+
+def assert_name_free(
+        directory: Path,
+        name: str,
+        rows: list[File],
+        ignore: int | None = None
+) -> None:
     if any(entry.name.casefold() == name.casefold() for entry in directory.iterdir()):
         raise conflict()
     if any(row.id != ignore and row.path == folder_key(directory) and row.filename.casefold() == name.casefold()
            for row in rows):
         raise conflict()
 
-async def mkdir(user, path, session):
+
+async def mkdir(
+        user: User,
+        path: str,
+        session: AsyncSession
+) -> dict:
     user = await lock_user(user.id, session)
     target = catalog_path(user, path)
     if target == user_root(user):
@@ -66,27 +87,33 @@ async def mkdir(user, path, session):
         raise
     return OK
 
-async def upload(user, uploads, path, session):
+
+async def upload(
+        user: User,
+        ufiles: list[UploadFile],
+        path: str,
+        session: AsyncSession
+) -> dict:
     global_used = await global_storage_usage(session)
     user = await lock_user(user.id, session)
     directory = ensure_dir(catalog_path(user, path))
     rows = await owner_files(user, session)
     names = set()
     total = 0
-    if len(rows) + len(uploads) > 10000 or len(uploads) > 100:
+    if len(rows) + len(ufiles) > 10000 or len(ufiles) > 100:
         raise HTTPException(413, "Превышено количество файлов")
-    if not uploads:
+    if not ufiles:
         raise HTTPException(400, "Нет файлов")
-    for item in uploads:
-        name = validate_name(item.filename)
+    for ufile in ufiles:
+        name = validate_name(ufile.filename)
         if name.casefold() in names:
             raise conflict()
         names.add(name.casefold())
         assert_name_free(directory, name, rows)
         catalog_path(user, display_path(user_root(user), directory / name))
-        if item.size is None or item.size < 0:
+        if ufile.size is None or ufile.size < 0:
             raise HTTPException(400, "Не удалось определить размер файла")
-        total += item.size
+        total += ufile.size
     used, limit = await quota(user.id, session)
     if total > GLOBAL_STORAGE_LIMIT_BYTES - global_used or shutil.disk_usage(directory).free < MIN_DISK_FREE_BYTES + total:
         raise HTTPException(507, "Хранилище заполнено")
@@ -94,21 +121,26 @@ async def upload(user, uploads, path, session):
         raise HTTPException(413, "Недостаточно места для загрузки")
     created = []
     try:
-        for item in uploads:
+        for ufile in ufiles:
             destination = directory / uuid4().hex
             with destination.open("xb") as out:
                 destination.chmod(0o600)
                 created.append(destination)
                 size = 0
-                while chunk := await item.read(1024 * 1024):
+                while chunk := await ufile.read(1024 * 1024):
                     size += len(chunk)
-                    if size > item.size:
+                    if size > ufile.size:
                         raise HTTPException(400, "Размер файла изменился")
                     await run_in_threadpool(out.write, chunk)
-                if size != item.size:
+                if size != ufile.size:
                     raise HTTPException(400, "Размер файла изменился")
-            add_file(File(filename=item.filename, server_filename=destination.name,
-                             path=folder_key(directory), size_bytes=size, owner=user.id), session)
+            add_file(File(
+                filename=ufile.filename,
+                server_filename=destination.name,
+                path=folder_key(directory),
+                size_bytes=size,
+                owner=user.id
+            ), session)
         user.used_bytes += total
         await session.commit()
     except BaseException:
@@ -117,11 +149,18 @@ async def upload(user, uploads, path, session):
             destination.unlink(missing_ok=True)
         raise
     finally:
-        for item in uploads:
-            await item.close()
+        for ufile in ufiles:
+            await ufile.close()
     return OK
 
-async def resolve_target(user, path, file_id, session, rows):
+
+async def resolve_target(
+        user: User,
+        path: str,
+        file_id: int | None,
+        session: AsyncSession,
+        rows: list[File]
+) -> tuple[Path, File | None]:
     target = catalog_path(user, path)
     if file_id is not None:
         row = await by_id(user, file_id, session)
@@ -137,11 +176,13 @@ async def resolve_target(user, path, file_id, session, rows):
         raise HTTPException(404, "Файл или каталог не найден")
     return file_path(user, matches[0]), matches[0]
 
-def dir_rows(source, rows):
+
+def dir_rows(source: Path, rows: list[File]) -> list[File]:
     key = folder_key(source)
     return [r for r in rows if r.path == key or r.path.startswith(key + "/")]
 
-def check_tree(source, user, rows):
+
+def check_tree(source: Path, user: User, rows: list[File]) -> None:
     expected = {file_path(user, row) for row in rows}
     actual = set()
     for entry in source.rglob("*"):
@@ -152,7 +193,13 @@ def check_tree(source, user, rows):
     if actual != expected:
         raise HTTPException(409, "Содержимое каталога не совпадает с базой")
 
-async def delete(user, path, file_id, session):
+
+async def delete(
+        user: User,
+        path: str,
+        file_id: int | None,
+        session: AsyncSession
+) -> dict:
     user = await lock_user(user.id, session)
     rows = await owner_files(user, session)
     source, file = await resolve_target(user, path, file_id, session, rows)
@@ -184,9 +231,17 @@ async def delete(user, path, file_id, session):
         await run_in_threadpool(shutil.rmtree, staging)
     except OSError:
         logging.getLogger(__name__).exception("Could not remove committed deletion staging directory")
-    return {**OK, "deleted_count":len(affected)}
+    return {**OK, "deleted_count": len(affected)}
 
-async def relocate(user, path, destination, name, file_id, session):
+
+async def relocate(
+        user: User,
+        path: str,
+        destination: str | None,
+        name: str | None,
+        file_id: int | None,
+        session: AsyncSession
+) -> dict:
     user = await lock_user(user.id, session)
     rows = await owner_files(user, session)
     source, file = await resolve_target(user, path, file_id, session, rows)
@@ -234,7 +289,12 @@ async def relocate(user, path, destination, name, file_id, session):
         raise
     return OK
 
-async def download(user, file_id, session):
+
+async def download(
+        user: User,
+        file_id: int,
+        session: AsyncSession
+) -> FileResponse:
     user = await lock_user(user.id, session)
     row = await by_id(user, file_id, session)
     if not row:
