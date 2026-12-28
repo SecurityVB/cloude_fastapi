@@ -71,13 +71,13 @@ try {
   await click('#revoke-link');await awaitUntil(async()=> (await fetch(shareUrl)).status===404,'revoked link fails');await click('#nav-drive');
   // Responsive screen must fit viewport and reveal workspace navigation.
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await awaitUntil(()=>visible('#mobile-nav'),'mobile navigation visible');await snap('mobile-workspace');
+  await awaitUntil(()=>visible('#mobile-nav'),'mobile navigation visible');await awaitUntil(()=>evaluate(`document.getElementById('sidebar').getBoundingClientRect().right<=1`),'mobile sidebar settled');await snap('mobile-workspace');
   const dimensions=await evaluate(`({w:document.documentElement.scrollWidth, viewport:innerWidth})`);assert.ok(dimensions.w<=dimensions.viewport+2,JSON.stringify(dimensions));
-  await click('#mobile-nav');await awaitUntil(()=>visible('#logout'),'mobile logout visible');await click('#logout');await awaitUntil(()=>visible('#auth'),'logout returns auth');
+  await click('#mobile-nav');await awaitUntil(()=>visible('#logout'),'mobile logout visible');await click('#logout');await awaitUntil(()=>visible('#auth'),'logout returns auth');await snap('mobile-login');
   await fill('#username',username);await fill('#password','wrong-password');await click('#auth-submit');await awaitUntil(()=>visible('#auth-error'),'wrong credentials shown');
   await fill('#password','QA-123456789-test');await click('#auth-submit');await awaitUntil(()=>textPresent('qa-second.txt'),'login restores file');
   assert.deepEqual(jsErrors,[],'Uncaught browser runtime errors');
-  console.log('Browser E2E PASS: registration, profile, folder, upload, rename, move, download bytes, delete, grid/list/filter, reload, mobile width, logout, failed/correct re-login');
+  console.log('Browser E2E PASS: registration, profile, folder, upload, rename, move, download bytes, delete, grid/list/filter, reload, share download/revoke, mobile width, logout, failed/correct re-login');
 } finally {
   ws?.close();browser.kill();await sleep(300);await rm(dir,{recursive:true,force:true});
 }
