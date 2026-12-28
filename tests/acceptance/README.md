@@ -7,7 +7,7 @@ Requirements: candidate's Python virtual environment with its declared runtime p
 macOS example from the test checkout:
 
 ```sh
-/path/to/venv/bin/python qa/smoke.py --repo /path/to/candidate \
+/path/to/venv/bin/python tests/acceptance/smoke.py --repo /path/to/candidate \
   --pg-bin /Applications/Postgres.app/Contents/Versions/latest/bin \
   --chrome '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 ```

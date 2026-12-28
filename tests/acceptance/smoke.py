@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Independent acceptance tests against a disposable PostgreSQL cluster and copied app.
 
-Usage: python /path/to/qa/smoke.py --repo /path/to/candidate --pg-bin /path/to/postgres/bin
+Usage: python /path/to/tests/acceptance/smoke.py --repo /path/to/candidate --pg-bin /path/to/postgres/bin
 Run with candidate's dependency environment. No existing DB or file store is used.
 """
 import argparse
