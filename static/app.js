@@ -91,6 +91,12 @@ function showAuth() {
   $("quota-bar").style.width = "0%";
   $("password").value = ""; $("email").value = ""; $("username").value = "";
   resetShare(); closeMenu(); closeNav(); if ($("action-dialog").open) $("action-dialog").close();
+  state.dialog = null;
+  $("dialog-title").textContent = ""; $("dialog-note").textContent = ""; $("dialog-input").value = "";
+  $("item-menu").replaceChildren(); $("toasts").replaceChildren();
+  $("upload-input").value = ""; $("share-input").value = "";
+  ["drive-error","dialog-error"].forEach(id=>message(id,""));
+  ["upload-status","share-progress"].forEach(id=>show($(id),false));
   show($("workspace"), false); show($("startup"), false); show($("auth")); authMode("login");
 }
 function expire() {
@@ -428,6 +434,17 @@ document.addEventListener("click",e=>{if(!$("item-menu").contains(e.target))clos
 document.addEventListener("keydown",e=>{
   if(e.key==="Escape"){closeMenu(true);closeNav();}
   const menu=$("item-menu");if(!menu.hidden&&["ArrowDown","ArrowUp"].includes(e.key)){e.preventDefault();const links=Array.from(menu.querySelectorAll("button"));let idx=links.indexOf(document.activeElement);idx=(idx+(e.key==="ArrowDown"?1:-1)+links.length)%links.length;links[idx]?.focus();}
+});
+window.addEventListener("pageshow",async event=>{
+  if(!event.persisted || !state.user)return;
+  const version=state.version;
+  try {
+    const user=await api("/users/me");
+    if(version===state.version){
+      if(user.username!==state.user.username || user.email!==state.user.email)enter(user);
+      else {load(state.path,true);quota();}
+    }
+  } catch(e){if(version===state.version&&e.status!==401)toast(e.message,true);}
 });
 window.addEventListener("resize",()=>closeMenu());window.addEventListener("scroll",()=>closeMenu(),true);
 (async function start(){
