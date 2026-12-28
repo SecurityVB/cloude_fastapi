@@ -1,4 +1,5 @@
 from time import monotonic
+import re
 
 from fastapi import Request
 from starlette.datastructures import MutableHeaders
@@ -14,12 +15,27 @@ MAX_ATTEMPTS = 30
 MAX_IPS = 4096
 
 
+def explicit_share_navigation(request: Request) -> bool:
+    # Referrer-Policy: no-referrer causes Chromium to serialize a navigation
+    # form's Origin as null. Browser-generated Fetch Metadata still establishes
+    # its same-origin and user-activated nature. Do not relax other endpoints.
+    return (
+        request.method == "POST"
+        and re.fullmatch(r"/sharing/download/[0-9a-f]{32}", request.url.path) is not None
+        and request.headers.get("sec-fetch-site") == "same-origin"
+        and request.headers.get("sec-fetch-mode") == "navigate"
+        and request.headers.get("sec-fetch-user") == "?1"
+    )
+
+
 async def validate_request(request: Request):
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin = request.headers.get("origin")
         expected = f"{request.url.scheme}://{request.headers.get('host')}"
         origins = TRUSTED_ORIGINS or {expected}
-        if (origin is not None and origin not in origins) or request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}:
+        if (origin is not None and origin not in origins and not (
+                origin == "null" and explicit_share_navigation(request)
+        )) or request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}:
             return JSONResponse({"detail": "Недопустимый источник запроса"}, status_code=403)
         if (not origin and "access_token" in request.cookies and request.headers.get("sec-fetch-site") != "same-origin"
                 and request.headers.get("x-cloud-request") != "1"):

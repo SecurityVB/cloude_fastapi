@@ -3,6 +3,7 @@ from typing import Annotated
 from fastapi import APIRouter, File, HTTPException, Request, UploadFile
 
 from src.config import TRUSTED_ORIGINS
+from src.http_security import explicit_share_navigation
 from src.database.database import Session
 from src.users.user_manager import CurrentUser
 from src.sharing import service
@@ -47,7 +48,9 @@ async def download_once(
     expected = f"{request.url.scheme}://{request.headers.get('host')}"
     origins = TRUSTED_ORIGINS or {expected}
     fetch_site = request.headers.get("sec-fetch-site")
-    if (origin is not None and origin not in origins) or fetch_site in {"cross-site", "same-site"} or (
+    if (origin is not None and origin not in origins and not (
+            origin == "null" and explicit_share_navigation(request)
+    )) or fetch_site in {"cross-site", "same-site"} or (
             origin is None and fetch_site != "same-origin"
     ):
         raise HTTPException(403, "Источник скачивания не подтверждён")
