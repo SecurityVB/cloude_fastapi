@@ -153,6 +153,16 @@
     </main>
   </div>
   <dialog id="action-dialog"><form id="action-form"><div class="dialog-title"><h2 id="dialog-title"></h2><button class="icon-button" type="button" id="cancel-dialog" aria-label="Закрыть"><svg><use href="#i-close"/></svg></button></div><p id="dialog-note"></p><div id="dialog-input-wrap"><label id="dialog-label" for="dialog-input">Название</label><input id="dialog-input" autocomplete="off" maxlength="255"></div><div id="dialog-error" class="error-msg" role="alert" hidden></div><div class="dialog-buttons"><button id="dialog-cancel" class="button secondary" type="button">Отмена</button><button id="dialog-submit" class="button primary" type="submit">Сохранить</button></div></form></dialog>
+  <dialog id="logout-dialog" aria-labelledby="logout-title" aria-describedby="logout-note" aria-modal="true">
+    <div class="logout-dialog-icon" aria-hidden="true"><svg><use href="#i-logout"/></svg></div>
+    <div class="dialog-title"><h2 id="logout-title">Выйти из аккаунта?</h2></div>
+    <p id="logout-note">Чтобы снова работать с файлами, потребуется войти в аккаунт.</p>
+    <div id="logout-error" class="error-msg" role="alert" hidden></div>
+    <div class="dialog-buttons">
+      <button id="logout-cancel" class="button secondary" type="button" autofocus>Отмена</button>
+      <button id="logout-confirm" class="button danger" type="button">Выйти</button>
+    </div>
+  </dialog>
   <div id="item-menu" class="item-menu" role="menu" hidden></div>
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <div id="startup" class="startup state"><div class="brand"><span class="brandmark"><svg><use href="#i-cloud"/></svg></span>облако<span class="brand-dot">.</span></div><span class="spinner"></span></div>

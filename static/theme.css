@@ -1637,3 +1637,38 @@ button:focus-visible, input:focus-visible, select:focus-visible {
 .share-result {
     scroll-margin: 18px;
 }
+
+/* A deliberate sign-out uses the same modal language as destructive file actions. */
+#logout-dialog {
+    max-width: 410px;
+}
+
+.logout-dialog-icon {
+    display: grid;
+    place-items: center;
+    width: 43px;
+    height: 43px;
+    margin-bottom: 15px;
+    border-radius: 12px;
+    background: #fcebf0;
+    color: #b1364c;
+}
+
+.logout-dialog-icon svg {
+    width: 23px;
+    height: 23px;
+}
+
+#logout-dialog .dialog-buttons {
+    flex-wrap: wrap;
+}
+
+#logout-error {
+    margin-top: 12px;
+}
+
+@media (max-width: 420px) {
+    #logout-dialog .dialog-buttons .button {
+        flex: 1;
+    }
+}
