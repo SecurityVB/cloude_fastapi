@@ -6,6 +6,7 @@ Uses fresh PostgreSQL and a tracked-code-only archive, never production files.
 import argparse
 import concurrent.futures
 import contextlib
+from datetime import datetime
 import hashlib
 import http.client
 import io
@@ -236,6 +237,9 @@ def legacy_v101_upgrade(repo,pg_bin):
         assert once_before==once_after and once_after[0][1]==once_expiry
         landing=box.client().request('GET','/sharing/download/'+once_token)
         assert landing[0]==200 and 'text/html' in landing[2]['Content-Type']
+        import re
+        timestamp=re.search(rb'<time datetime="([^"]+)"',landing[1])
+        assert timestamp and int(datetime.fromisoformat(timestamp.group(1).decode()).timestamp())==once_expiry
         response=box.client().request('POST','/sharing/download/'+once_token)
         assert response[0]==200 and response[1]==b'old one-time file',response[:2]
         deadline=time.monotonic()+8

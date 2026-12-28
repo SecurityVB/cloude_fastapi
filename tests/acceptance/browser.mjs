@@ -87,13 +87,14 @@ try {
   await call('DOM.setFileInputFiles',{files:[oneFixture],nodeId:onceNode.nodeId});await awaitUntil(()=>evaluate(`!document.getElementById('share-upload').disabled`),'one-time file selected');
   await click('#share-upload');await awaitUntil(()=>visible('#share-result'),'one-time link created');
   const oneUrl=await evaluate(`document.getElementById('share-url').value`);assert.ok(oneUrl.startsWith(base+'/sharing/download/'));
-  assert.notEqual(oneUrl,shareUrl);assert.ok(await evaluate(`document.querySelector('#share-result').innerText.includes('3 часов')`),'created once result displays 3h');await snap('share-once-result');
+  assert.notEqual(oneUrl,shareUrl);assert.ok(await evaluate(`document.querySelector('#share-mode-badge').innerText.includes('Одноразовая') && [-60000,0,60000].some(delta=>document.querySelector('#share-expiry').innerText.includes(new Intl.DateTimeFormat('ru-RU',{dateStyle:'medium',timeStyle:'short'}).format(new Date(Date.now()+10800000+delta))))`),'created once result displays actual expiry 3h from creation');await snap('share-once-result');
   const landing=await fetch(oneUrl);assert.equal(landing.status,200);assert.ok(landing.headers.get('content-type').includes('text/html'));
   assert.equal((await fetch(oneUrl,{method:'HEAD'})).status,200);
   // Anonymous recipient: log out before navigating. Download destination is separate from original fixture.
   await click('#logout');await awaitUntil(()=>visible('#auth'),'owner logged out before recipient download');
   const downloads=join(dir,'downloads');await mkdir(downloads);await call('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
   await call('Page.navigate',{url:oneUrl});await awaitUntil(()=>evaluate(`document.querySelector('form[method="post" i] button')?.getClientRects().length`),'one-time landing explicit download');
+  assert.ok(await evaluate(`Math.abs(Date.parse(document.querySelector('time').dateTime)-Date.now()-10800000)<15000`),'recipient landing displays actual server expiry 3h from creation');
   await snap('share-once-landing');
   // Opening the page did not consume it; the actual button initiates a browser attachment transfer.
   assert.equal((await fetch(oneUrl)).status,200);
