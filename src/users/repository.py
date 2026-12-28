@@ -1,5 +1,5 @@
-from sqlalchemy import select
-from src.users.schemas import User, Role
+from sqlalchemy import select, delete
+from src.users.schemas import User, Role, AuthSession
 
 async def get_user(username, session):
     return await session.scalar(select(User).where(User.username == username))
@@ -11,3 +11,23 @@ async def quota(user_id, session):
 async def lock_user(user_id, session):
     return await session.scalar(select(User).where(User.id == user_id)
         .with_for_update().execution_options(populate_existing=True))
+
+async def add_auth_session(token, user_id, expires_at, now, session):
+    await session.execute(delete(AuthSession).where(AuthSession.expires_at <= now))
+    existing = list(await session.scalars(select(AuthSession).where(AuthSession.user_id == user_id)
+                    .order_by(AuthSession.expires_at.desc(), AuthSession.token_hash)))
+    for row in existing[9:]:
+        await session.delete(row)
+    session.add(AuthSession(token_hash=token, user_id=user_id, expires_at=expires_at))
+
+async def revoke_session(token, session):
+    await session.execute(delete(AuthSession).where(AuthSession.token_hash == token))
+
+async def session_by_token(token, session):
+    return await session.get(AuthSession, token)
+
+async def user_by_id(user_id, session):
+    return await session.get(User, user_id)
+
+def add_user(user, session):
+    session.add(user)

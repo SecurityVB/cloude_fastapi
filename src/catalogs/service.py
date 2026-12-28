@@ -81,6 +81,7 @@ async def upload(user, uploads, path, session):
             raise conflict()
         names.add(name.casefold())
         assert_name_free(directory, name, rows)
+        catalog_path(user, display_path(user_root(user), directory / name))
         if item.size is None or item.size < 0:
             raise HTTPException(400, "Не удалось определить размер файла")
         total += item.size
@@ -196,7 +197,7 @@ async def relocate(user, path, destination, name, file_id, session):
         raise HTTPException(400, "Нельзя переместить каталог внутрь самого себя")
     # Case-only renames are rejected on case-insensitive disks.
     assert_name_free(parent, new_name, rows, file.id if file else None)
-    if len(folder_key(parent / new_name).encode("utf-8")) > 550:
+    if len(folder_key(parent / new_name).encode("utf-8")) > 550 or len((parent / new_name).relative_to(user_root(user)).parts) > 32:
         raise HTTPException(400, "Слишком длинный путь")
     physical_target = parent / (file.server_filename if file else new_name)
     if source != physical_target and (physical_target.exists() or physical_target.is_symlink()):
@@ -205,7 +206,7 @@ async def relocate(user, path, destination, name, file_id, session):
     if not file:
         check_tree(source, user, affected)
         old_key, new_key = folder_key(source), folder_key(physical_target)
-        if any(len((new_key + row.path[len(old_key):]).encode("utf-8")) > 550 for row in affected) or any(
+        if any(len((new_key + row.path[len(old_key):] + "/" + row.filename).encode("utf-8")) > 550 for row in affected) or any(
             len((physical_target / entry.relative_to(source)).relative_to(user_root(user)).as_posix().encode("utf-8")) > 517
             or len((physical_target / entry.relative_to(source)).relative_to(user_root(user)).parts) > 32
             for entry in source.rglob("*") if entry.is_dir()):

@@ -4,7 +4,6 @@ import hmac
 import base64
 import binascii
 import hashlib
-import secrets
 
 from src.config import SECRET_KEY
 
@@ -96,5 +95,5 @@ def verify_jwt(token: str) -> dict:
 
         return payload
 
-    except (ValueError, TypeError, UnicodeError, binascii.Error) as exc:
+    except (ValueError, TypeError, UnicodeError, binascii.Error, RecursionError) as exc:
         raise ValueError("Invalid JWT") from exc

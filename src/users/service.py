@@ -3,15 +3,14 @@ import hmac
 import re
 import secrets
 import time
-from sqlalchemy import delete
 from fastapi import HTTPException, Response
 from sqlalchemy.exc import IntegrityError
 from starlette.concurrency import run_in_threadpool
 from src.config import COOKIE_SECURE
 from src.catalogs.utils import create_directory
-from src.users.jwt import TOKEN_LIFETIME, create_jwt
-from src.users.repository import get_user, quota
-from src.users.schemas import User, AuthSession
+from src.users.jwt import TOKEN_LIFETIME, create_jwt, verify_jwt
+from src.users.repository import get_user, quota, add_auth_session, revoke_session, lock_user, add_user
+from src.users.schemas import User
 import shutil
 
 ITERATIONS = 600_000
@@ -38,9 +37,9 @@ def token_hash(jti):
 
 async def set_auth_cookie(response: Response, user_id: int, session):
     now = int(time.time())
-    await session.execute(delete(AuthSession).where(AuthSession.expires_at <= now))
+    await lock_user(user_id, session)
     jti = secrets.token_hex(32)
-    session.add(AuthSession(token_hash=token_hash(jti), user_id=user_id, expires_at=now+TOKEN_LIFETIME))
+    await add_auth_session(token_hash(jti), user_id, now+TOKEN_LIFETIME, now, session)
     await session.commit()
     response.set_cookie("access_token", create_jwt(user_id, jti), max_age=TOKEN_LIFETIME,
         httponly=True, secure=COOKIE_SECURE, samesite="lax", path="/")
@@ -51,7 +50,7 @@ async def register(data, response, session):
     password = await run_in_threadpool(hash_password, data.password)
     directory = create_directory()
     user = User(username=data.username, email=data.email, password=password, directory=directory.name)
-    session.add(user)
+    add_user(user, session)
     try:
         await session.commit()
     except BaseException as exc:
@@ -79,3 +78,13 @@ async def authenticate(data, response, session):
 async def profile(user, session):
     used, limit = await quota(user.id, session)
     return {"username": user.username, "email": user.email, "used_bytes": used, "limit_bytes": limit}
+
+async def logout(token, response, session):
+    try:
+        payload = verify_jwt(token)
+        await revoke_session(token_hash(payload["jti"]), session)
+        await session.commit()
+    except ValueError:
+        pass
+    response.delete_cookie("access_token", path="/", secure=COOKIE_SECURE, httponly=True, samesite="lax")
+    return {"status": "200"}

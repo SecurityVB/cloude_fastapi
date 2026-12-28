@@ -1,13 +1,8 @@
 from fastapi import APIRouter, Request, Response
-from sqlalchemy import delete
-from src.users.schemas import AuthSession
-from src.users.jwt import verify_jwt
-from src.users.service import token_hash
 from src.database.database import Session
 from src.users.models import UserCreate, UserIn
 from src.users.user_manager import CurrentUser
-from src.users.service import register, authenticate, profile
-from src.config import COOKIE_SECURE
+from src.users.service import register, authenticate, profile, logout as logout_user
 
 UsersRouter = APIRouter(prefix="/users", tags=["users"])
 
@@ -29,11 +24,4 @@ async def me(user: CurrentUser, session: Session):
 
 @UsersRouter.post("/logout")
 async def logout(request: Request, response: Response, session: Session):
-    try:
-        payload = verify_jwt(request.cookies.get("access_token", ""))
-        await session.execute(delete(AuthSession).where(AuthSession.token_hash == token_hash(payload["jti"])))
-        await session.commit()
-    except ValueError:
-        pass
-    response.delete_cookie("access_token", path="/", secure=COOKIE_SECURE, httponly=True, samesite="lax")
-    return {"status": "200"}
+    return await logout_user(request.cookies.get("access_token", ""), response, session)
