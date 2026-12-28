@@ -6,8 +6,9 @@ from sqlalchemy.engine import make_url
 
 from src.config import DATABASE_URL
 from src.database.database import Base
-from src.users.models import User, Role
-from src.catalogs.models import File
+from src.users.schemas import User, Role, AuthSession
+from src.catalogs.schemas import File
+from src.sharing.schemas import Share
 
 
 config = context.config

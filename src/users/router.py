@@ -1,69 +1,39 @@
-from fastapi import APIRouter, HTTPException, Request, Response, status
-import hashlib
-
-from src.catalogs.utils import create_directory
+from fastapi import APIRouter, Request, Response
+from sqlalchemy import delete
+from src.users.schemas import AuthSession
+from src.users.jwt import verify_jwt
+from src.users.service import token_hash
 from src.database.database import Session
-from src.users.schemas import UserCreate, UserIn
+from src.users.models import UserCreate, UserIn
+from src.users.user_manager import CurrentUser
+from src.users.service import register, authenticate, profile
+from src.config import COOKIE_SECURE
 
-from src.users.database import get_user
-from src.users.models import User
-from src.users.service import set_auth_cookie
+UsersRouter = APIRouter(prefix="/users", tags=["users"])
 
-UsersRouter = APIRouter(
-    prefix="/users",
-    tags=["users"]
-)
-
-
-@UsersRouter.post("/registration", status_code=status.HTTP_201_CREATED)
-async def registration(
-        data: UserCreate,
-        request: Request,
-        response: Response,
-        session: Session
-):
-    password_hash = hashlib.sha256(
-        data.password.encode("utf-8")
-    ).hexdigest()
-
-    directory = await create_directory()
-
-    user = User(
-        username=data.username,
-        email=data.email,
-        password=password_hash,
-        directory=directory
-    )
-    session.add(user)
-    await session.commit()
-
-    set_auth_cookie(response, request, user.id)
-    return {"status": "200"}
+@UsersRouter.post("/registration", status_code=201)
+async def registration(data: UserCreate, response: Response, session: Session):
+    return await register(data, response, session)
 
 @UsersRouter.get("/login")
 async def login_info():
-    return {"detail": "Для входа отправьте username и password в JSON на POST /users/login"}
-
+    return {"detail":"Для входа отправьте username и password в JSON на POST /users/login"}
 
 @UsersRouter.post("/login")
-async def login(
-        data: UserIn,
-        request: Request,
-        response: Response,
-        session: Session
-):
-    password_hash = hashlib.sha256(
-        data.password.encode("utf-8")
-    ).hexdigest()
+async def login(data: UserIn, response: Response, session: Session):
+    return await authenticate(data, response, session)
 
-    user = await get_user(data.username, password_hash, session)
-    if user is None:
-        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Неверный логин или пароль")
-
-    set_auth_cookie(response, request, user.id)
-    return {"status": "200"}
+@UsersRouter.get("/me")
+async def me(user: CurrentUser, session: Session):
+    return await profile(user, session)
 
 @UsersRouter.post("/logout")
-async def logout(response: Response):
-    response.delete_cookie(key="access_token", path="/")
+async def logout(request: Request, response: Response, session: Session):
+    try:
+        payload = verify_jwt(request.cookies.get("access_token", ""))
+        await session.execute(delete(AuthSession).where(AuthSession.token_hash == token_hash(payload["jti"])))
+        await session.commit()
+    except ValueError:
+        pass
+    response.delete_cookie("access_token", path="/", secure=COOKIE_SECURE, httponly=True, samesite="lax")
     return {"status": "200"}

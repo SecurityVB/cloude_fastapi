@@ -4,6 +4,7 @@ import hmac
 import base64
 import binascii
 import hashlib
+import secrets
 
 from src.config import SECRET_KEY
 
@@ -25,7 +26,7 @@ def b64decode(data: str) -> bytes:
     )
 
 
-def create_jwt(user_id: int) -> str:
+def create_jwt(user_id: int, jti: str) -> str:
     header = {
         "alg": ALGORITHM,
         "typ": "JWT",
@@ -33,6 +34,7 @@ def create_jwt(user_id: int) -> str:
 
     payload = {
         "sub": str(user_id),
+        "jti": jti,
         "iat": int(time.time()),
         "exp": int(time.time()) + TOKEN_LIFETIME,
     }
@@ -89,7 +91,7 @@ def verify_jwt(token: str) -> dict:
         if type(exp) is not int or exp <= time.time():
             raise ValueError("Token expired or invalid")
 
-        if not isinstance(sub, str) or not sub:
+        if not isinstance(sub, str) or not sub or not isinstance(payload.get("jti"), str) or len(payload["jti"]) != 64:
             raise ValueError("Invalid subject")
 
         return payload

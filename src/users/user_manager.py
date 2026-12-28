@@ -5,7 +5,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.users.jwt import verify_jwt
 from src.database.database import get_session
-from src.users.models import User
+from src.users.schemas import User, AuthSession
+from src.users.service import token_hash
+import time
 
 
 async def get_current_user(
@@ -20,9 +22,14 @@ async def get_current_user(
     try:
         payload = verify_jwt(access_token)
         user_id = int(payload["sub"])
+        if not 0 < user_id <= 2147483647:
+            raise ValueError("Invalid user ID")
     except (ValueError, TypeError, KeyError, OverflowError):
         raise HTTPException(401, "Недействительный токен")
 
+    auth_session = await session.get(AuthSession, token_hash(payload["jti"]))
+    if auth_session is None or auth_session.user_id != user_id or auth_session.expires_at <= time.time():
+        raise HTTPException(401, "Сеанс завершён")
     user = await session.get(User, user_id)
 
     if user is None:
