@@ -77,10 +77,37 @@ function formatBytes(n) {
   while (Math.abs(amount) >= 1024 && i < units.length - 1) { amount /= 1024; i++; }
   return new Intl.NumberFormat("ru-RU", {maximumFractionDigits:i ? 1 : 0}).format(amount) + " " + units[i];
 }
+const shareModes = {
+  "10m": {label:"10 минут", detail:"Ссылка действует 10 минут. Получатель может скачивать файлы повторно до истечения срока."},
+  "1h": {label:"1 час", detail:"Ссылка действует 1 час. Получатель может скачивать файлы повторно до истечения срока."},
+  "5h": {label:"5 часов", detail:"Ссылка действует 5 часов. Получатель может скачивать файлы повторно до истечения срока."},
+  "24h": {label:"24 часа", detail:"Ссылка действует 24 часа. Получатель может скачивать файлы повторно до истечения срока."},
+  "once": {label:"Одноразовая", detail:"Ссылка ждёт скачивания до 24 часов. После завершения передачи сервером копия удаляется, а исходные файлы остаются. Простое открытие ссылки не расходует её."}
+};
+function selectedShareMode() {
+  const mode = document.querySelector('input[name="share-lifetime"]:checked')?.value;
+  return Object.hasOwn(shareModes, mode) ? mode : "24h";
+}
+function updateShareMode() {
+  const mode = selectedShareMode();
+  $("share-mode-note").textContent = shareModes[mode].detail;
+  $("share-mode-note").classList.toggle("once-note", mode === "once");
+}
+function clearShareResult() {
+  state.shareId = null;
+  $("share-url").value = "";
+  $("share-mode-badge").textContent = "";
+  $("share-mode-badge").classList.remove("once-badge");
+  $("share-expiry").textContent = "";
+  $("share-result-note").textContent = "";
+  show($("share-result"), false);
+}
 function resetShare() {
-  state.shareFiles = []; state.shareId = null;
+  state.shareFiles = []; clearShareResult();
   $("share-files").replaceChildren();
-  $("share-url").value = ""; $("revoke-url").value = "";
+  $("revoke-url").value = "";
+  $("share-lifetime").querySelector('input[value="24h"]').checked = true;
+  updateShareMode();
   $("share-upload").disabled = true;
   show($("share-result"), false);
   message("share-error", "");
@@ -386,29 +413,40 @@ async function uploadFiles(files) {
 }
 function selectShare(files) {
   if(sharingBusy)return;
-  state.shareFiles=Array.from(files);state.shareId=null;show($("share-result"),false);$("share-url").value="";
+  state.shareFiles=Array.from(files);clearShareResult();
   const list=$("share-files");list.replaceChildren();message("share-error","");
   for(const file of state.shareFiles){const li=node("li");li.append(svg("file"),node("span","",file.name),node("small","",formatBytes(file.size)));list.append(li);}
   $("share-upload").disabled=!state.shareFiles.length;
 }
 async function publishShare(){
   if(sharingBusy||!state.shareFiles.length||!state.user)return;
+  const mode = selectedShareMode();
   sharingBusy=true;$("share-upload").disabled=true;$("share-select").disabled=true;$("share-input").disabled=true;
+  $("share-lifetime").disabled=true;
+  $("share-upload").textContent="Создаём ссылку…";
   message("share-error","");const version=state.version;
   try{
-    const result=await uploadRequest("/sharing/upload",state.shareFiles,$("share-progress"));
+    const result=await uploadRequest(url("/sharing/upload", {lifetime:mode}),state.shareFiles,$("share-progress"));
     if(version!==state.version)return;
     const id=result?.id;
     if(typeof id!=="string"||!/^[a-zA-Z0-9_-]+$/.test(id))throw new Error("Сервер не вернул корректную ссылку.");
     state.shareId=id;
     $("share-url").value=location.origin+"/sharing/download/"+encodeURIComponent(id);
-    const expiry=Number(result.expires_at);
-    $("share-expiry").textContent=Number.isFinite(expiry) && expiry>0 ?
-      "Любой, у кого есть ссылка, сможет скачать файлы до "+ new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short"}).format(new Date(expiry*1000))+"." :
-      "Любой, у кого есть ссылка, сможет скачать файлы в течение 24 часов.";
+    const actualMode = Object.hasOwn(shareModes, result.lifetime) ? result.lifetime : mode;
+    const oneTime = result.one_time === true || actualMode === "once";
+    const expiry = new Date(Number(result.expires_at) * 1000);
+    const validExpiry = !Number.isNaN(expiry.getTime()) && expiry.getTime() > 0;
+    $("share-mode-badge").textContent = oneTime ? shareModes.once.label : shareModes[actualMode].label;
+    $("share-mode-badge").classList.toggle("once-badge", oneTime);
+    $("share-expiry").textContent = validExpiry ?
+      (oneTime ? "Скачать можно до " : "Действует до ") + new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short"}).format(expiry) + "." :
+      "Срок ссылки: " + (oneTime ? "одноразовая, до 24 часов в ожидании" : shareModes[actualMode].label) + ".";
+    $("share-result-note").textContent = oneTime ?
+      "Скачивание возможно один раз. После завершения передачи сервером копия удалится. Исходные файлы останутся." :
+      "Любой, у кого есть ссылка, сможет скачать файлы до истечения срока.";
     show($("share-result"));state.shareFiles=[];$("share-files").replaceChildren();toast("Ссылка создана");quota();
   }catch(e){if(version===state.version)message("share-error",e.message);}
-  finally{sharingBusy=false;$("share-upload").disabled=!state.shareFiles.length;$("share-select").disabled=false;$("share-input").disabled=false;$("share-input").value="";}
+  finally{sharingBusy=false;$("share-upload").disabled=!state.shareFiles.length;$("share-upload").textContent="Создать ссылку";$("share-select").disabled=false;$("share-input").disabled=false;$("share-input").value="";$("share-lifetime").disabled=false;}
 }
 async function copyLink(){
   const link=$("share-url");
@@ -423,7 +461,7 @@ async function revokeLink(id=state.shareId){
   try{
     await api("/sharing/"+encodeURIComponent(id),{method:"DELETE"});
     if(version!==state.version)return;
-    if(id===state.shareId){state.shareId=null;show($("share-result"),false);$("share-url").value="";}
+    if(id===state.shareId)clearShareResult();
     $("revoke-url").value="";
     toast("Ссылка отозвана");quota();
   }
@@ -455,6 +493,7 @@ $("mkdir").addEventListener("click",()=>openDialog("mkdir"));$("upload").addEven
 $("upload-input").addEventListener("change",e=>uploadFiles(e.target.files));transferDrop($("drop-zone"),uploadFiles,v=>show($("drop-overlay"),v));
 $("share-select").addEventListener("click",()=>$("share-input").click());$("share-input").addEventListener("change",e=>selectShare(e.target.files));
 transferDrop($("share-drop"),selectShare,v=>$("share-drop").classList.toggle("dragging",v));
+$("share-lifetime").addEventListener("change",updateShareMode);
 $("share-upload").addEventListener("click",publishShare);$("copy-link").addEventListener("click",copyLink);$("revoke-link").addEventListener("click",()=>revokeLink());$("revoke-old").addEventListener("click",revokeOld);
 $("cancel-dialog").addEventListener("click",closeDialog);$("dialog-cancel").addEventListener("click",closeDialog);$("action-form").addEventListener("submit",dialogSubmit);
 $("action-dialog").addEventListener("cancel",e=>{if(dialogBusy)e.preventDefault();});
