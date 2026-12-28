@@ -17,6 +17,9 @@ async def enforce_same_origin(request: Request, call_next):
         origins = TRUSTED_ORIGINS or {expected}
         if (origin is not None and origin not in origins) or request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}:
             return JSONResponse({"detail": "Недопустимый источник запроса"}, status_code=403)
+        if (not origin and "access_token" in request.cookies and request.headers.get("sec-fetch-site") != "same-origin"
+                and request.headers.get("x-cloud-request") != "1"):
+            return JSONResponse({"detail":"Не подтверждён источник запроса"}, status_code=403)
         if request.url.path.rstrip("/") in {"/users/login", "/users/registration"}:
             now = monotonic()
             for ip, (start, _) in list(auth_attempts.items()):
@@ -34,4 +37,11 @@ async def enforce_same_origin(request: Request, call_next):
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["Cache-Control"] = "no-store"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if request.url.path in {"/docs", "/redoc", "/docs/oauth2-redirect"}:
+        # FastAPI interactive documentation uses its distribution CDN and inline bootstrapping.
+        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https://fastapi.tiangolo.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+    else:
+        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
     return response

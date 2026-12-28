@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 from src.storage_check import verify_storage
 from src.http_security import enforce_same_origin
-from src.config import MAX_UPLOAD_REQUEST_BYTES, BASE_DIR
+from src.config import MAX_UPLOAD_REQUEST_BYTES, BASE_DIR, ENABLE_DOCS
 from src.upload_limit import UploadSizeLimit
 from src.sharing.router import FilesRouter
 from src.users.router import UsersRouter
@@ -36,7 +36,8 @@ async def lifespan(app):
             await task
         await engine.dispose()
 
-app = FastAPI(lifespan=lifespan)
+app = FastAPI(lifespan=lifespan, docs_url="/docs" if ENABLE_DOCS else None,
+              redoc_url="/redoc" if ENABLE_DOCS else None, openapi_url="/openapi.json" if ENABLE_DOCS else None)
 app.add_middleware(UploadSizeLimit, max_bytes=MAX_UPLOAD_REQUEST_BYTES)
 
 app.middleware("http")(enforce_same_origin)

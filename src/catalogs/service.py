@@ -14,7 +14,8 @@ from src.catalogs.repository import owner_files, by_id
 from src.catalogs.utils import (
     user_root, catalog_path, ensure_dir, display_path, folder_key, validate_name, file_path,
 )
-from src.users.repository import quota, lock_user
+from src.users.repository import quota, lock_user, global_storage_usage
+from src.config import GLOBAL_STORAGE_LIMIT_BYTES, MIN_DISK_FREE_BYTES
 
 OK = {"status": "200"}
 
@@ -66,6 +67,7 @@ async def mkdir(user, path, session):
     return OK
 
 async def upload(user, uploads, path, session):
+    global_used = await global_storage_usage(session)
     user = await lock_user(user.id, session)
     directory = ensure_dir(catalog_path(user, path))
     rows = await owner_files(user, session)
@@ -86,6 +88,8 @@ async def upload(user, uploads, path, session):
             raise HTTPException(400, "Не удалось определить размер файла")
         total += item.size
     used, limit = await quota(user.id, session)
+    if total > GLOBAL_STORAGE_LIMIT_BYTES - global_used or shutil.disk_usage(directory).free < MIN_DISK_FREE_BYTES + total:
+        raise HTTPException(507, "Хранилище заполнено")
     if total > limit - used:
         raise HTTPException(413, "Недостаточно места для загрузки")
     created = []

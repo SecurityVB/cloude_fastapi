@@ -1,4 +1,4 @@
-from sqlalchemy import select, delete
+from sqlalchemy import select, delete, func, text
 from src.users.schemas import User, Role, AuthSession
 
 async def get_user(username, session):
@@ -31,3 +31,8 @@ async def user_by_id(user_id, session):
 
 def add_user(user, session):
     session.add(user)
+
+async def global_storage_usage(session):
+    # Serialize global capacity reservations across database connections/workers.
+    await session.execute(text("SELECT pg_advisory_xact_lock(908413214)"))
+    return await session.scalar(select(func.coalesce(func.sum(User.used_bytes), 0)))

@@ -22,6 +22,7 @@ async def get_content(path: str, user: CurrentUser, session: Session):
 async def create_folder(path: str, user: CurrentUser, session: Session):
     return await service.mkdir(user, path, session)
 
+@CatalogsRouter.head("/download", include_in_schema=False)
 @CatalogsRouter.get("/download")
 async def download_file(file_id: int, user: CurrentUser, session: Session):
     return await service.download(user, file_id, session)

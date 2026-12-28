@@ -1,4 +1,4 @@
-import os
+import shutil
 import hashlib
 import secrets
 import time
@@ -13,7 +13,8 @@ from src.database.database import SesMaker
 from src.sharing.schemas import Share
 from src.sharing.repository import owner_shares, expired_owners
 from src.sharing.config import UFILES_DIR
-from src.users.repository import quota, lock_user
+from src.users.repository import quota, lock_user, global_storage_usage
+from src.config import GLOBAL_STORAGE_LIMIT_BYTES, MIN_DISK_FREE_BYTES
 
 TTL = 86400
 MAX_SHARES = 30
@@ -56,6 +57,7 @@ def write_uploads(uploads, dest):
                         out.write(chunk)
 
 async def create_share(user, uploads, session):
+    global_used = await global_storage_usage(session)
     user = await lock_user(user.id, session)
     shares = await owner_shares(user.id, session)
     if not uploads or len(uploads) > 100 or len(shares) >= MAX_SHARES:
@@ -77,10 +79,14 @@ async def create_share(user, uploads, session):
     key = digest(token)
     UFILES_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
     dest = storage_file(key)
+    if total > GLOBAL_STORAGE_LIMIT_BYTES - global_used or shutil.disk_usage(UFILES_DIR).free < MIN_DISK_FREE_BYTES + total:
+        raise HTTPException(507, "Хранилище заполнено")
     try:
         await run_in_threadpool(write_uploads, uploads, dest)
         dest.chmod(0o600)
         size = dest.stat().st_size
+        if size > GLOBAL_STORAGE_LIMIT_BYTES - global_used:
+            raise HTTPException(507, "Хранилище заполнено")
         if size > limit - used:
             raise HTTPException(413, "Недостаточно места")
         filename = uploads[0].filename if len(uploads) == 1 else "files.zip"

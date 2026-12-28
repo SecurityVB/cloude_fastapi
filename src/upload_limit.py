@@ -1,4 +1,7 @@
 import asyncio
+import shutil
+import tempfile
+from src.config import MIN_DISK_FREE_BYTES
 from fastapi import HTTPException
 from starlette.datastructures import Headers
 from starlette.requests import Request
@@ -10,6 +13,8 @@ class UploadSizeLimit:
         self.app = app
         self.max_bytes = max_bytes
         self.semaphore = asyncio.Semaphore(4)
+        self.reserve_lock = asyncio.Lock()
+        self.reserved = 0
 
     async def __call__(self, scope, receive, send):
         if scope["type"] != "http" or scope["method"] in {"GET", "HEAD", "OPTIONS"}:
@@ -37,6 +42,15 @@ class UploadSizeLimit:
 
         if upload:
             async with self.semaphore:
-                await self.app(scope, limited_receive, send)
+                reserve = (int(length) if length and length.isdigit() else maximum) * 2
+                async with self.reserve_lock:
+                    if shutil.disk_usage(tempfile.gettempdir()).free < MIN_DISK_FREE_BYTES + self.reserved + reserve:
+                        return await JSONResponse({"detail":"Недостаточно места для загрузки"}, status_code=507)(scope, receive, send)
+                    self.reserved += reserve
+                try:
+                    await self.app(scope, limited_receive, send)
+                finally:
+                    async with self.reserve_lock:
+                        self.reserved -= reserve
         else:
             await self.app(scope, limited_receive, send)
