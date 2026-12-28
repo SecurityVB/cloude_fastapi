@@ -48,8 +48,6 @@ app.add_middleware(UploadSizeLimit, max_bytes=MAX_UPLOAD_REQUEST_BYTES)
 app.add_middleware(SecurityMiddleware)
 
 @app.get("/health", include_in_schema=False)
-
-
 async def health():
     return {"status": "ok"}
 
