@@ -93,6 +93,11 @@ class SharingAcceptance(unittest.TestCase):
         stranger = self.sandbox.client(); self.assertStatus(stranger.register('stranger'+str(time.time_ns())),200,201)
         self.assertStatus(stranger.request('DELETE','/sharing/'+token),403,404)
         self.assertStatus(self.download(token,'POST',{'Origin':'https://evil.invalid','Sec-Fetch-Site':'cross-site'}),403)
+        for headers in ({'Origin':'null','Sec-Fetch-Site':'same-origin','Sec-Fetch-Mode':'navigate'},
+                        {'Origin':'null','Sec-Fetch-Site':'cross-site','Sec-Fetch-Mode':'navigate','Sec-Fetch-User':'?1'},
+                        {'Origin':'null','Sec-Fetch-Site':'same-origin','Sec-Fetch-Mode':'cors','Sec-Fetch-User':'?1'}):
+            self.assertStatus(self.download(token,'POST',headers),403)
+        self.assertStatus(self.owner.request('POST','/catalogs/mkdir',query={'path':'null-origin'},headers={'Origin':'null','Sec-Fetch-Site':'same-origin','Sec-Fetch-Mode':'navigate','Sec-Fetch-User':'?1'}),403)
         # Anonymous explicit POST without same-origin evidence must not burn a token.
         with contextlib.closing(http.client.HTTPConnection('127.0.0.1',self.sandbox.app_port,timeout=10)) as conn:
             conn.request('POST','/sharing/download/'+token)
@@ -116,7 +121,7 @@ class SharingAcceptance(unittest.TestCase):
             self.assertNotEqual(result[1],content)
             self.assertNotIn('attachment',result[2].get('Content-Disposition',''))
             self.assertEqual(self.used(),baseline+len(content))
-        result=self.download(token,'POST')
+        result=self.download(token,'POST',{'Origin':'null','Sec-Fetch-Site':'same-origin','Sec-Fetch-Mode':'navigate','Sec-Fetch-User':'?1','Sec-Fetch-Dest':'document'})
         self.assertStatus(result,200)
         self.assertEqual(result[1],content)
         self.assertIn('application/octet-stream',result[2]['Content-Type'])
