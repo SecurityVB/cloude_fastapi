@@ -95,7 +95,9 @@ try {
   await snap('share-once-landing');
   // Opening the page did not consume it; the actual button initiates a browser attachment transfer.
   assert.equal((await fetch(oneUrl)).status,200);
-  await click('form[method="post" i] button');
+  const downloadButton=await evaluate(`(()=>{const r=document.querySelector('form[method="post" i] button').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()`);
+  await call('Input.dispatchMouseEvent',{type:'mousePressed',...downloadButton,button:'left',clickCount:1});
+  await call('Input.dispatchMouseEvent',{type:'mouseReleased',...downloadButton,button:'left',clickCount:1});
   await awaitUntil(async()=>String(await readFile(join(downloads,'qa-once-fixture.txt')))==='actual one-time browser bytes','anonymous real browser one-time downloaded bytes');
   await awaitUntil(async()=>[404,410].includes((await fetch(oneUrl)).status),'consumed one-time link invalid');
   await call('Page.navigate',{url:base+'/'});await awaitUntil(()=>visible('#auth'),'recipient returns to login');
