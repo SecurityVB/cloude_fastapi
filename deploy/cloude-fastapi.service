@@ -1,7 +1,6 @@
 [Unit]
 Description=Cloude FastAPI (isolated loopback instance)
 After=network.target postgresql.service
-Wants=postgresql.service
 
 [Service]
 Type=simple
