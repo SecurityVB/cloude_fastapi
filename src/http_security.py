@@ -1,5 +1,7 @@
 from time import monotonic
+
 from fastapi import Request
+from starlette.datastructures import MutableHeaders
 from starlette.responses import JSONResponse
 
 from src.config import TRUSTED_ORIGINS
@@ -12,7 +14,7 @@ MAX_ATTEMPTS = 30
 MAX_IPS = 4096
 
 
-async def enforce_same_origin(request: Request, call_next):
+async def validate_request(request: Request):
     if request.method not in {"GET", "HEAD", "OPTIONS"}:
         origin = request.headers.get("origin")
         expected = f"{request.url.scheme}://{request.headers.get('host')}"
@@ -35,15 +37,37 @@ async def enforce_same_origin(request: Request, call_next):
                 return JSONResponse({"detail": "Слишком много попыток, повторите позже"}, status_code=429,
                                     headers={"Retry-After": str(max(1, int(WINDOW - (now - start))))})
             auth_attempts[ip] = (start, count + 1)
-    response = await call_next(request)
-    response.headers["X-Content-Type-Options"] = "nosniff"
-    response.headers["Referrer-Policy"] = "no-referrer"
-    response.headers["Cache-Control"] = "no-store"
-    response.headers["X-Frame-Options"] = "DENY"
-    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-    if request.url.path in {"/docs", "/redoc", "/docs/oauth2-redirect"}:
+    return None
+
+
+class SecurityMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        request = Request(scope)
+        response = await validate_request(request)
+
+        async def security_send(message):
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                set_security_headers(headers, request.url.path)
+            await send(message)
+        if response is not None:
+            return await response(scope, receive, security_send)
+        return await self.app(scope, receive, security_send)
+
+
+def set_security_headers(headers, path):
+    headers["X-Content-Type-Options"] = "nosniff"
+    headers["Referrer-Policy"] = "no-referrer"
+    headers["Cache-Control"] = "no-store"
+    headers["X-Frame-Options"] = "DENY"
+    headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    if path in {"/docs", "/redoc", "/docs/oauth2-redirect"}:
         # FastAPI interactive documentation uses its distribution CDN and inline bootstrapping.
-        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https://fastapi.tiangolo.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+        headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; img-src 'self' data: https://fastapi.tiangolo.com; object-src 'none'; frame-ancestors 'none'; base-uri 'none'"
     else:
-        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"
-    return response
+        headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"

@@ -15,13 +15,17 @@ from src.catalogs.utils import file_path, user_root
 from src.database.database import SesMaker
 
 
-async def verify_storage():
+def verify_storage_roots() -> None:
     static = (BASE_DIR / "static").resolve()
     for a, b in ((UCATALOGS_DIR, UFILES_DIR), (UCATALOGS_DIR, static), (UFILES_DIR, static)):
         if a.is_relative_to(b) or b.is_relative_to(a):
             raise RuntimeError("Storage roots must not overlap one another or static/")
     for directory in (UCATALOGS_DIR, UFILES_DIR):
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+
+
+async def verify_storage():
+    verify_storage_roots()
     async with SesMaker() as session:
         users = list(await session.scalars(select(User)))
         files = list(await session.scalars(select(File)))

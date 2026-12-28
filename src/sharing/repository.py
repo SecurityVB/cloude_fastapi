@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.sharing.schemas import Share
@@ -9,7 +9,9 @@ async def owner_shares(user_id: int, session: AsyncSession) -> list[Share]:
 
 
 async def expired_owners(session: AsyncSession, now: int) -> list[int]:
-    return list(await session.scalars(select(Share.owner).where(Share.expires_at <= now).distinct()))
+    return list(await session.scalars(select(Share.owner).where(or_(
+        Share.expires_at <= now, Share.pending_delete.is_(True), Share.claim_id.is_not(None)
+    )).distinct()))
 
 
 async def by_token(token_hash: str, session: AsyncSession) -> Share | None:

@@ -3,13 +3,13 @@ from contextlib import asynccontextmanager, suppress
 import asyncio
 import os
 import logging
-from src.sharing.service import purge_expired
+from src.sharing.service import purge_expired, recover_pending_shares
 from src.database.database import engine
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
-from src.storage_check import verify_storage
-from src.http_security import enforce_same_origin
+from src.storage_check import verify_storage, verify_storage_roots
+from src.http_security import SecurityMiddleware
 from src.config import MAX_UPLOAD_REQUEST_BYTES, BASE_DIR, ENABLE_DOCS
 from src.upload_limit import UploadSizeLimit
 from src.sharing.router import FilesRouter
@@ -29,6 +29,8 @@ async def cleanup_loop():
 @asynccontextmanager
 async def lifespan(app):
     os.umask(0o077)
+    verify_storage_roots()
+    await recover_pending_shares()
     await verify_storage()
     task = asyncio.create_task(cleanup_loop())
     try:
@@ -43,7 +45,7 @@ app = FastAPI(lifespan=lifespan, docs_url="/docs" if ENABLE_DOCS else None,
               redoc_url="/redoc" if ENABLE_DOCS else None, openapi_url="/openapi.json" if ENABLE_DOCS else None)
 app.add_middleware(UploadSizeLimit, max_bytes=MAX_UPLOAD_REQUEST_BYTES)
 
-app.middleware("http")(enforce_same_origin)
+app.add_middleware(SecurityMiddleware)
 
 @app.get("/health", include_in_schema=False)
 
