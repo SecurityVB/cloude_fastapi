@@ -46,7 +46,8 @@ const errorText = (payload, status) => {
   })[status] || "Не удалось выполнить операцию. Попробуйте ещё раз.";
 };
 const state = { user:null, path:"/", items:[], view:"list", auth:"login", section:"drive", dialog:null, menuTrigger:null, shareFiles:[], shareId:null, version:0, request:0 };
-let uploadBusy = false, sharingBusy = false, dialogBusy = false;
+let uploadBusy = false, sharingBusy = false, dialogBusy = false, logoutBusy = false;
+let logoutBackdropPointer = false;
 async function api(path, options = {}) {
   const { ignore401 = false, ...init } = options;
   const version = state.version;
@@ -122,11 +123,12 @@ function showAuth() {
   $("quota-bar").style.width = "0%";
   $("password").value = ""; $("email").value = ""; $("username").value = "";
   resetShare(); closeMenu(); closeNav(); if ($("action-dialog").open) $("action-dialog").close();
+  if ($("logout-dialog").open) $("logout-dialog").close();
   state.dialog = null;
   $("dialog-title").textContent = ""; $("dialog-note").textContent = ""; $("dialog-input").value = "";
   $("item-menu").replaceChildren(); $("toasts").replaceChildren();
   $("upload-input").value = ""; $("share-input").value = "";
-  ["drive-error","dialog-error"].forEach(id=>message(id,""));
+  ["drive-error","dialog-error","logout-error"].forEach(id=>message(id,""));
   ["upload-status","share-progress"].forEach(id=>show($(id),false));
   show($("workspace"), false); show($("startup"), false); show($("auth")); authMode("login");
 }
@@ -178,11 +180,49 @@ function enter(user) {
   updateQuota(user); show($("auth"), false); show($("startup"), false); show($("workspace"));
   section("drive"); load("/"); quota();
 }
+function openLogoutDialog() {
+  if (!state.user || logoutBusy || $("logout-dialog").open) return;
+  closeMenu();
+  logoutBackdropPointer = false;
+  message("logout-error", "");
+  $("logout-dialog").showModal();
+  $("logout-cancel").focus();
+}
+function cancelLogoutDialog() {
+  if (!logoutBusy && $("logout-dialog").open) $("logout-dialog").close();
+}
+function outsideLogoutDialog(event) {
+  const box = $("logout-dialog").getBoundingClientRect();
+  return event.target === $("logout-dialog") &&
+    (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom);
+}
 async function logout() {
+  if (logoutBusy || !state.user || !$("logout-dialog").open) return;
+  logoutBusy = true;
+  const version = state.version;
   $("logout").disabled = true;
-  try { await api("/users/logout", {method:"POST", ignore401:true}); showAuth(); }
-  catch (e) { toast("Не удалось выйти: " + e.message, true); }
-  finally { $("logout").disabled = false; }
+  $("logout-confirm").disabled = true;
+  $("logout-cancel").disabled = true;
+  $("logout-confirm").textContent = "Выходим…";
+  $("logout-dialog").setAttribute("aria-busy", "true");
+  message("logout-error", "");
+  try {
+    await api("/users/logout", {method:"POST", ignore401:true});
+    if (version === state.version) showAuth();
+  } catch (e) {
+    if (version === state.version) {
+      if (e.status === 401) showAuth();
+      else message("logout-error", "Не удалось выйти: " + e.message);
+    }
+  } finally {
+    logoutBusy = false;
+    $("logout").disabled = false;
+    $("logout-confirm").disabled = false;
+    $("logout-cancel").disabled = false;
+    $("logout-confirm").textContent = "Выйти";
+    $("logout-dialog").removeAttribute("aria-busy");
+    if (version === state.version && $("logout-dialog").open) $("logout-cancel").focus();
+  }
 }
 function closeNav() { $("sidebar").classList.remove("open"); show($("nav-mask"), false); }
 function section(name) {
@@ -491,7 +531,20 @@ function transferDrop(el,handler,classTarget){
   el.addEventListener("drop",e=>{if(!e.dataTransfer.types.includes("Files"))return;e.preventDefault();depth=0;classTarget(false);handler(e.dataTransfer.files);});
 }
 $("login-tab").addEventListener("click",()=>authMode("login"));$("register-tab").addEventListener("click",()=>authMode("registration"));
-$("auth-form").addEventListener("submit",authenticate);$("logout").addEventListener("click",logout);
+$("auth-form").addEventListener("submit",authenticate);$("logout").addEventListener("click",openLogoutDialog);
+$("logout-confirm").addEventListener("click",logout);
+$("logout-cancel").addEventListener("click",cancelLogoutDialog);
+$("logout-dialog").addEventListener("cancel",e=>{e.preventDefault();cancelLogoutDialog();});
+$("logout-dialog").addEventListener("close",()=>{
+  logoutBackdropPointer = false;
+  if (state.user && !$("logout-dialog").open && !$("workspace").hidden) $("logout").focus();
+});
+$("logout-dialog").addEventListener("pointerdown",e=>{logoutBackdropPointer=outsideLogoutDialog(e);});
+$("logout-dialog").addEventListener("pointercancel",()=>{logoutBackdropPointer=false;});
+$("logout-dialog").addEventListener("click",e=>{
+  if(logoutBackdropPointer && outsideLogoutDialog(e))cancelLogoutDialog();
+  logoutBackdropPointer=false;
+});
 $("nav-drive").addEventListener("click",()=>section("drive"));$("nav-share").addEventListener("click",()=>section("share"));
 $("mobile-nav").addEventListener("click",()=>{$("sidebar").classList.add("open");show($("nav-mask"));});$("nav-mask").addEventListener("click",closeNav);
 $("refresh").addEventListener("click",()=>{load(state.path,true);quota();});$("search").addEventListener("input",()=>{if($("loading").hidden)render();});$("sort").addEventListener("change",()=>{if($("loading").hidden)render();});
@@ -506,6 +559,7 @@ $("cancel-dialog").addEventListener("click",closeDialog);$("dialog-cancel").addE
 $("action-dialog").addEventListener("cancel",e=>{if(dialogBusy)e.preventDefault();});
 document.addEventListener("click",e=>{if(!$("item-menu").contains(e.target))closeMenu();});
 document.addEventListener("keydown",e=>{
+  if($("logout-dialog").open)return;
   if(e.key==="Escape"){closeMenu(true);closeNav();}
   const menu=$("item-menu");if(!menu.hidden&&["ArrowDown","ArrowUp"].includes(e.key)){e.preventDefault();const links=Array.from(menu.querySelectorAll("button"));let idx=links.indexOf(document.activeElement);idx=(idx+(e.key==="ArrowDown"?1:-1)+links.length)%links.length;links[idx]?.focus();}
 });
