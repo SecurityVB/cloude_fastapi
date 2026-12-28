@@ -1,0 +1,41 @@
+[Unit]
+Description=Cloude FastAPI (isolated loopback instance)
+After=network.target postgresql.service
+Wants=postgresql.service
+
+[Service]
+Type=simple
+User=cloude-fastapi
+Group=cloude-fastapi
+WorkingDirectory=/opt/cloude-fastapi/current
+EnvironmentFile=/etc/cloude-fastapi/runtime.env
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 TMPDIR=/var/lib/cloude-fastapi/tmp
+ExecStart=/opt/cloude-fastapi/current/.venv/bin/uvicorn src.main:app --host 127.0.0.1 --port 8787 --workers 1 --no-access-log --no-proxy-headers --limit-concurrency 32 --timeout-keep-alive 5
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+StateDirectory=cloude-fastapi
+StateDirectoryMode=0700
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+SystemCallArchitectures=native
+LockPersonality=yes
+ReadWritePaths=/var/lib/cloude-fastapi
+MemoryHigh=512M
+MemoryMax=768M
+CPUQuota=150%
+IOWeight=50
+TasksMax=128
+LimitNOFILE=1024
+
+[Install]
+WantedBy=multi-user.target
