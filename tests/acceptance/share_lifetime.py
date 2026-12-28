@@ -21,6 +21,8 @@ import zipfile
 from smoke import Sandbox
 
 OLD_RELEASE = 'cd39ebb01e6bb0601b0b6a639982c09e80ad5968'
+OLD_ONCE_RELEASE = '3b390e7e54ab532d8108ca2323ecc5d61063d9db'
+ONCE_TTL = 10800
 LIFETIMES = {'10m': 600, '1h': 3600, '5h': 18000, '24h': 86400}
 
 
@@ -49,9 +51,9 @@ class SharingAcceptance(unittest.TestCase):
         payload = result[1]
         self.assertEqual(payload['lifetime'], lifetime or '24h')
         self.assertEqual(payload['one_time'], lifetime == 'once')
-        if lifetime != 'once':
-            target = start + LIFETIMES[lifetime or '24h']
-            self.assertLessEqual(abs(payload['expires_at'] - target), 3)
+        ttl = ONCE_TTL if lifetime == 'once' else LIFETIMES[lifetime or '24h']
+        self.assertGreaterEqual(payload['expires_at'], start + ttl)
+        self.assertLessEqual(payload['expires_at'], int(time.time()) + ttl)
         token = payload['id']
         self.assertEqual(len(token), 32)
         self.assertTrue((self.sandbox.storage / 'sharing' / key(token)).is_file())
@@ -218,9 +220,28 @@ def legacy_v101_upgrade(repo,pg_bin):
         token=response[1]['id']; expiry=response[1]['expires_at']
         used=client.quota()[1]['used_bytes']; session_cookie=next(c.value for c in client.jar if c.name=='access_token')
         before=box.sql('SELECT token_hash,expires_at,size_bytes FROM shares WHERE token_hash=%s',(key(token),),True)
+        # First reproduce previously issued once links on genuine v1.0.2 source.
+        checkout(OLD_ONCE_RELEASE);box.migrate();box.start_app()
+        started=int(time.time())
+        old_once=client.request('POST','/sharing/upload',query={'lifetime':'once'},files=[('legacy-once.txt',b'old one-time file')])
+        assert old_once[0] in (200,201),old_once[:2]
+        once_token=old_once[1]['id']; once_expiry=old_once[1]['expires_at']
+        assert started+86400<=once_expiry<=int(time.time())+86400
+        once_before=box.sql('SELECT token_hash,expires_at,size_bytes FROM shares WHERE token_hash=%s',(key(once_token),),True)
+        used_with_once=client.quota()[1]['used_bytes']
         checkout('HEAD');box.migrate();box.start_app()
         assert next(c.value for c in client.jar if c.name=='access_token')==session_cookie
-        assert client.quota()[0]==200 and client.quota()[1]['used_bytes']==used
+        assert client.quota()[0]==200 and client.quota()[1]['used_bytes']==used_with_once
+        once_after=box.sql('SELECT token_hash,expires_at,size_bytes FROM shares WHERE token_hash=%s',(key(once_token),),True)
+        assert once_before==once_after and once_after[0][1]==once_expiry
+        landing=box.client().request('GET','/sharing/download/'+once_token)
+        assert landing[0]==200 and 'text/html' in landing[2]['Content-Type']
+        response=box.client().request('POST','/sharing/download/'+once_token)
+        assert response[0]==200 and response[1]==b'old one-time file',response[:2]
+        deadline=time.monotonic()+8
+        while client.quota()[1]['used_bytes']!=used and time.monotonic()<deadline: time.sleep(.05)
+        assert client.quota()[1]['used_bytes']==used
+        assert box.client().request('GET','/sharing/download/'+once_token)[0] in (404,410)
         listing=client.listing(); assert listing[0]==200
         file_id=next(f['id'] for f in listing[1]['items'] if f['name']=='legacy-original.txt')
         assert client.request('GET','/catalogs/download',query={'file_id':file_id})[1]==original
@@ -230,7 +251,7 @@ def legacy_v101_upgrade(repo,pg_bin):
         for _ in range(2):
             response=box.client().request('GET','/sharing/download/'+token)
             assert response[0]==200 and response[1]==share,response[:2]
-        print('v1.0.1 migration PASS: real old session, personal file, share token/expiry/quota and repeat downloads')
+        print('v1.0.1 migration/restart PASS: old session, personal file, timed share unchanged, issued 24h once expiry preserved and download succeeded')
         return True
     finally:
         box.close()

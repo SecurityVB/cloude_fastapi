@@ -75,6 +75,8 @@ try {
     await click(`input[name="share-lifetime"][value="${mode}"]`);
     assert.equal(await evaluate(`document.querySelector('input[name="share-lifetime"]:checked').value`),mode);
   }
+  assert.ok(await evaluate(`document.querySelector('.lifetime-once').innerText.includes('3 часов')`),'one-time selector displays three-hour waiting time');
+  assert.ok(await evaluate(`document.querySelector('#share-mode-note').innerText.includes('3 часов')`),'selected waiting description shows 3h');
   await snap('share-lifetime-once-selected');
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await sleep(350);await snap('share-lifetime-once-mobile');
@@ -85,7 +87,7 @@ try {
   await call('DOM.setFileInputFiles',{files:[oneFixture],nodeId:onceNode.nodeId});await awaitUntil(()=>evaluate(`!document.getElementById('share-upload').disabled`),'one-time file selected');
   await click('#share-upload');await awaitUntil(()=>visible('#share-result'),'one-time link created');
   const oneUrl=await evaluate(`document.getElementById('share-url').value`);assert.ok(oneUrl.startsWith(base+'/sharing/download/'));
-  assert.notEqual(oneUrl,shareUrl);await snap('share-once-result');
+  assert.notEqual(oneUrl,shareUrl);assert.ok(await evaluate(`document.querySelector('#share-result').innerText.includes('3 часов')`),'created once result displays 3h');await snap('share-once-result');
   const landing=await fetch(oneUrl);assert.equal(landing.status,200);assert.ok(landing.headers.get('content-type').includes('text/html'));
   assert.equal((await fetch(oneUrl,{method:'HEAD'})).status,200);
   // Anonymous recipient: log out before navigating. Download destination is separate from original fixture.
