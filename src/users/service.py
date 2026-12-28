@@ -92,7 +92,7 @@ async def authenticate(
     if not user or not valid:
         raise HTTPException(401, "Неверный логин или пароль")
     if len(user.password) == 64:
-        user.password_hash = await run_in_threadpool(hash_password, data.password)
+        user.password = await run_in_threadpool(hash_password, data.password)
         await session.commit()
     await set_auth_cookie(response, user.id, session)
     return {"status": "200"}
