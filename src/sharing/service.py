@@ -3,7 +3,6 @@ import hashlib
 import secrets
 import time
 from pathlib import Path
-from sqlalchemy import select
 from zipfile import ZipFile, ZIP_DEFLATED
 from fastapi import HTTPException
 from starlette.concurrency import run_in_threadpool
@@ -11,7 +10,7 @@ from starlette.responses import FileResponse
 from src.catalogs.utils import validate_name
 from src.database.database import SesMaker
 from src.sharing.schemas import Share
-from src.sharing.repository import owner_shares, expired_owners
+from src.sharing.repository import owner_shares, expired_owners, by_token, add_share, delete_share
 from src.sharing.config import UFILES_DIR
 from src.users.repository import quota, lock_user, global_storage_usage
 from src.config import GLOBAL_STORAGE_LIMIT_BYTES, MIN_DISK_FREE_BYTES
@@ -39,7 +38,7 @@ async def purge_expired():
             rows = [r for r in await owner_shares(owner, session) if r.expires_at <= now]
             for row in rows:
                 user.used_bytes -= row.size_bytes
-                await session.delete(row)
+                await delete_share(row, session)
             await session.commit()
             for row in rows:
                 storage_file(row.token_hash).unlink(missing_ok=True)
@@ -91,7 +90,7 @@ async def create_share(user, uploads, session):
             raise HTTPException(413, "Недостаточно места")
         filename = uploads[0].filename if len(uploads) == 1 else "files.zip"
         expires_at = int(time.time()) + TTL
-        session.add(Share(token_hash=key, owner=user.id, filename=filename, size_bytes=size, expires_at=expires_at))
+        add_share(Share(token_hash=key, owner=user.id, filename=filename, size_bytes=size, expires_at=expires_at), session)
         user.used_bytes += size
         await session.commit()
     except BaseException:
@@ -104,11 +103,11 @@ async def create_share(user, uploads, session):
     return {"status":"200", "id":token, "expires_at":expires_at}
 
 async def download_share(token, session):
-    row = await session.get(Share, digest(token))
+    row = await by_token(digest(token), session)
     if not row or row.expires_at <= time.time():
         raise HTTPException(404, "Ссылка не найдена или истекла")
     await lock_user(row.owner, session)
-    row = await session.scalar(select(Share).where(Share.token_hash == digest(token)).execution_options(populate_existing=True))
+    row = await by_token(digest(token), session)
     if not row:
         raise HTTPException(404, "Ссылка не найдена или истекла")
     path = storage_file(row.token_hash)
@@ -118,11 +117,11 @@ async def download_share(token, session):
 
 async def revoke(user, token, session):
     user = await lock_user(user.id, session)
-    row = await session.get(Share, digest(token))
+    row = await by_token(digest(token), session)
     if not row or row.owner != user.id:
         raise HTTPException(404, "Ссылка не найдена")
     user.used_bytes -= row.size_bytes
-    await session.delete(row)
+    await delete_share(row, session)
     await session.commit()
     storage_file(row.token_hash).unlink(missing_ok=True)
     return {"status":"200"}

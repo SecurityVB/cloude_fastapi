@@ -10,7 +10,7 @@ from starlette.responses import FileResponse
 from src.catalogs.config import UCATALOGS_DIR
 from src.catalogs.models import CatalogItem
 from src.catalogs.schemas import File
-from src.catalogs.repository import owner_files, by_id
+from src.catalogs.repository import owner_files, by_id, add_file, delete_file
 from src.catalogs.utils import (
     user_root, catalog_path, ensure_dir, display_path, folder_key, validate_name, file_path,
 )
@@ -107,8 +107,8 @@ async def upload(user, uploads, path, session):
                     await run_in_threadpool(out.write, chunk)
                 if size != item.size:
                     raise HTTPException(400, "Размер файла изменился")
-            session.add(File(filename=item.filename, server_filename=destination.name,
-                             path=folder_key(directory), size_bytes=size, owner=user.id))
+            add_file(File(filename=item.filename, server_filename=destination.name,
+                             path=folder_key(directory), size_bytes=size, owner=user.id), session)
         user.used_bytes += total
         await session.commit()
     except BaseException:
@@ -171,7 +171,7 @@ async def delete(user, path, file_id, session):
             target.rename(staged)
             moved.append((target, staged))
         for row in affected:
-            await session.delete(row)
+            await delete_file(row, session)
         user.used_bytes -= sum(r.size_bytes for r in affected)
         await session.commit()
     except BaseException:

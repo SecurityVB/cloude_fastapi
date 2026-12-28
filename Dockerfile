@@ -22,4 +22,4 @@ COPY --chown=cloud:cloud static/ static/
 COPY --chown=cloud:cloud alembic.ini ./
 USER cloud
 EXPOSE 8000
-CMD ["python", "-m", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["python", "-m", "uvicorn", "src.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-access-log"]

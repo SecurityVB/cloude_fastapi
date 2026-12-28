@@ -19,6 +19,3 @@ class File(Base):
     owner: Mapped[int] = mapped_column(
         ForeignKey("users.id")
     )
-
-
-
