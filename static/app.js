@@ -225,8 +225,13 @@ function openItem(item) {
 async function download(item) {
   if (item.id === undefined || item.id === null) return toast("У файла нет идентификатора.",true);
   // A normal same-origin navigation streams attachments without buffering them in JS.
-  const link = node("a"); link.href = url("/catalogs/download", {file_id:item.id}); link.download = ""; link.hidden = true;
-  document.body.append(link); link.click(); link.remove();
+  const href = url("/catalogs/download", {file_id:item.id}), version = state.version;
+  try {
+    await api(href, {method:"HEAD"});
+    if(version!==state.version)return;
+    const link = node("a"); link.href = href; link.download = ""; link.hidden = true;
+    document.body.append(link); link.click(); link.remove();
+  } catch(e) { if(version===state.version)toast(e.message,true); }
 }
 function render() {
   const list = $("files-list"); list.replaceChildren(); closeMenu();
@@ -378,6 +383,10 @@ async function publishShare(){
     if(typeof id!=="string"||!/^[a-zA-Z0-9_-]+$/.test(id))throw new Error("Сервер не вернул корректную ссылку.");
     state.shareId=id;
     $("share-url").value=location.origin+"/sharing/download/"+encodeURIComponent(id);
+    const expiry=Number(result.expires_at);
+    $("share-expiry").textContent=Number.isFinite(expiry) && expiry>0 ?
+      "Любой, у кого есть ссылка, сможет скачать файлы до "+ new Intl.DateTimeFormat("ru-RU",{dateStyle:"medium",timeStyle:"short"}).format(new Date(expiry*1000))+"." :
+      "Любой, у кого есть ссылка, сможет скачать файлы в течение 24 часов.";
     show($("share-result"));state.shareFiles=[];$("share-files").replaceChildren();toast("Ссылка создана");quota();
   }catch(e){if(version===state.version)message("share-error",e.message);}
   finally{sharingBusy=false;$("share-upload").disabled=!state.shareFiles.length;$("share-select").disabled=false;$("share-input").disabled=false;$("share-input").value="";}
