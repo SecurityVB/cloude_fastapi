@@ -1,0 +1,64 @@
+// Real Chromium UI test, no external dependencies. Loopback-only target enforced.
+import { spawn } from 'node:child_process';
+import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import net from 'node:net';
+import assert from 'node:assert/strict';
+
+const [base, chrome] = process.argv.slice(2);
+assert.ok(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'Only isolated loopback URL is accepted');
+const dir = await mkdtemp(join(tmpdir(),'cloudqa-browser-'));
+const port = await new Promise(resolve => {
+  const server=net.createServer(); server.listen(0,'127.0.0.1',()=>{const p=server.address().port;server.close(()=>resolve(p));});
+});
+const browser=spawn(chrome,['--headless=new','--disable-gpu','--no-first-run','--disable-background-networking','--disable-component-update','--disable-sync',`--user-data-dir=${dir}`,`--remote-debugging-port=${port}`,'--remote-debugging-address=127.0.0.1','about:blank'],{stdio:'ignore'});
+let ws;
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const awaitUntil=async(fn,label,timeout=12000)=>{
+  const stop=Date.now()+timeout; let last;
+  while(Date.now()<stop){try{last=await fn();if(last)return last;}catch(e){last=e;}await sleep(100);}
+  throw Error(`Timed out: ${label}; ${last}`);
+};
+try {
+  const page=await awaitUntil(async()=>{let x=await fetch(`http://127.0.0.1:${port}/json/list`);return (await x.json()).find(t=>t.type==='page');},'Chromium startup');
+  ws=new WebSocket(page.webSocketDebuggerUrl);
+  await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
+  const pending=new Map();let seq=0; const jsErrors=[];
+  ws.addEventListener('message',e=>{let m=JSON.parse(e.data);if(m.id){let p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);} else if(m.method==='Runtime.exceptionThrown'){jsErrors.push(m.params.exceptionDetails.text);} });
+  const call=(method,params={})=>new Promise((resolve,reject)=>{let id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
+  const evaluate=async(expression)=>{let result=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw Error(result.exceptionDetails.text);return result.result.value;};
+  const visible=id=>evaluate(`Boolean(document.querySelector(${JSON.stringify(id)})?.getClientRects().length)`);
+  const click=id=>evaluate(`document.querySelector(${JSON.stringify(id)}).click()`);
+  const fill=(id,value)=>evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(id)});e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  const textPresent=t=>evaluate(`document.body.innerText.includes(${JSON.stringify(t)})`);
+  await call('Runtime.enable');await call('Page.enable');await call('DOM.enable');
+  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
+  await call('Page.navigate',{url:base+'/'});
+  await awaitUntil(()=>visible('#auth'),'auth screen');
+  const username='browser'+Date.now().toString(36);
+  await click('#register-tab');await fill('#username',username);await fill('#email',username+'@example.com');await fill('#password','QA-123456789-test');await click('#auth-submit');
+  await awaitUntil(()=>visible('#workspace'),'registration and workspace');
+  await awaitUntil(()=>textPresent(username),'profile identity');
+  await click('#mkdir');await awaitUntil(()=>visible('#action-dialog'),'create folder dialog');await fill('#dialog-input','qa-browser-folder');await click('#dialog-submit');
+  await awaitUntil(()=>textPresent('qa-browser-folder'),'new folder appears');
+  // Use real DOM file selection, not direct HTTP. The hidden file input is managed by UI.
+  const fixture=join(dir,'qa-browser.txt');await writeFile(fixture,'QA browser fixture data');
+  const {root}=await call('DOM.getDocument');const {nodeId}=await call('DOM.querySelector',{nodeId:root.nodeId,selector:'#upload-input'});
+  await call('DOM.setFileInputFiles',{files:[fixture],nodeId});
+  await awaitUntil(()=>textPresent('qa-browser.txt'),'uploaded file visible');
+  await click('#grid-view');await awaitUntil(()=>evaluate(`document.querySelector('#grid-view').getAttribute('aria-pressed')==='true'`),'grid view switch');
+  await click('#list-view');await fill('#search','no_such_file_qa');await awaitUntil(async()=>!(await textPresent('qa-browser.txt')),'filter hides file');await fill('#search','');await awaitUntil(()=>textPresent('qa-browser.txt'),'filter restored');
+  await call('Page.reload');await awaitUntil(()=>textPresent('qa-browser.txt'),'browser reload retains authenticated file');
+  // Responsive screen must fit viewport and reveal workspace navigation.
+  await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await awaitUntil(()=>visible('#mobile-nav'),'mobile navigation visible');
+  const dimensions=await evaluate(`({w:document.documentElement.scrollWidth, viewport:innerWidth})`);assert.ok(dimensions.w<=dimensions.viewport+2,JSON.stringify(dimensions));
+  await click('#mobile-nav');await awaitUntil(()=>visible('#logout'),'mobile logout visible');await click('#logout');await awaitUntil(()=>visible('#auth'),'logout returns auth');
+  await fill('#username',username);await fill('#password','wrong-password');await click('#auth-submit');await awaitUntil(()=>visible('#auth-error'),'wrong credentials shown');
+  await fill('#password','QA-123456789-test');await click('#auth-submit');await awaitUntil(()=>textPresent('qa-browser.txt'),'login restores file');
+  assert.deepEqual(jsErrors,[],'Uncaught browser runtime errors');
+  console.log('Browser E2E PASS: registration, profile, folder, upload, grid/list/filter, reload, mobile width, logout, failed/correct re-login');
+} finally {
+  ws?.close();browser.kill();await sleep(300);await rm(dir,{recursive:true,force:true});
+}
