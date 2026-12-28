@@ -76,6 +76,10 @@ try {
     assert.equal(await evaluate(`document.querySelector('input[name="share-lifetime"]:checked').value`),mode);
   }
   await snap('share-lifetime-once-selected');
+  await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await sleep(350);await snap('share-lifetime-once-mobile');
+  assert.ok(await evaluate(`document.documentElement.scrollWidth<=innerWidth+2`),'mobile lifetime picker width');
+  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});await sleep(350);
   const oneFixture=join(dir,'qa-once-fixture.txt');await writeFile(oneFixture,'actual one-time browser bytes');
   const onceNode=await call('DOM.querySelector',{nodeId:(await call('DOM.getDocument')).root.nodeId,selector:'#share-input'});
   await call('DOM.setFileInputFiles',{files:[oneFixture],nodeId:onceNode.nodeId});await awaitUntil(()=>evaluate(`!document.getElementById('share-upload').disabled`),'one-time file selected');
