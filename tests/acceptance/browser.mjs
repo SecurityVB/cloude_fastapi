@@ -59,20 +59,25 @@ try {
   await call('Page.setDownloadBehavior',{behavior:'allow',downloadPath:dir});await menu('renamed-qa.txt','Скачать');
   await awaitUntil(async()=>String(await readFile(join(dir,'renamed-qa.txt')))==='QA browser fixture data','browser downloaded exact bytes');
   await menu('renamed-qa.txt','Удалить');await click('#dialog-submit');await awaitUntil(async()=>!(await textPresent('renamed-qa.txt')),'delete removes moved file');
-  await click('#breadcrumbs button');await awaitUntil(()=>textPresent('qa-browser-folder'),'root breadcrumb');
-  const input2=await call('DOM.querySelector',{nodeId:(await call('DOM.getDocument')).root.nodeId,selector:'#upload-input'});await call('DOM.setFileInputFiles',{files:[fixture],nodeId:input2.nodeId});await awaitUntil(()=>textPresent('qa-browser.txt'),'re-upload visible');
+  await click('#breadcrumbs button');await awaitUntil(()=>evaluate(`document.querySelectorAll('#breadcrumbs button').length===1 && document.getElementById('loading').hidden`),'root breadcrumb settled');
+  const fixture2=join(dir,'qa-second.txt');await writeFile(fixture2,'QA browser fixture data');
+  const input2=await call('DOM.querySelector',{nodeId:(await call('DOM.getDocument')).root.nodeId,selector:'#upload-input'});await call('DOM.setFileInputFiles',{files:[fixture2],nodeId:input2.nodeId});await awaitUntil(()=>textPresent('qa-second.txt'),'re-upload visible');
   await click('#grid-view');await awaitUntil(()=>evaluate(`document.querySelector('#grid-view').getAttribute('aria-pressed')==='true'`),'grid view switch');await snap('desktop-grid');
-  await click('#list-view');await fill('#search','no_such_file_qa');await awaitUntil(async()=>!(await textPresent('qa-browser.txt')),'filter hides file');await fill('#search','');await awaitUntil(()=>textPresent('qa-browser.txt'),'filter restored');
-  await call('Page.reload');await awaitUntil(()=>textPresent('qa-browser.txt'),'browser reload retains authenticated file');
+  await click('#list-view');await fill('#search','no_such_file_qa');await awaitUntil(async()=>!(await textPresent('qa-second.txt')),'filter hides file');await fill('#search','');await awaitUntil(()=>textPresent('qa-second.txt'),'filter restored');
+  await call('Page.reload');await awaitUntil(()=>textPresent('qa-second.txt'),'browser reload retains authenticated file');
+  await click('#nav-share');await awaitUntil(()=>visible('#share-select'),'authenticated share screen');
+  const shareNode=await call('DOM.querySelector',{nodeId:(await call('DOM.getDocument')).root.nodeId,selector:'#share-input'});await call('DOM.setFileInputFiles',{files:[fixture2],nodeId:shareNode.nodeId});await awaitUntil(()=>evaluate(`!document.getElementById('share-upload').disabled`),'share fixture selected');await click('#share-upload');await awaitUntil(()=>visible('#share-result'),'share link displayed');await snap('desktop-sharing');
+  const shareUrl=await evaluate(`document.getElementById('share-url').value`);assert.ok(shareUrl.startsWith(base+'/sharing/download/'));assert.equal(await (await fetch(shareUrl)).text(),'QA browser fixture data');
+  await click('#revoke-link');await awaitUntil(async()=> (await fetch(shareUrl)).status===404,'revoked link fails');await click('#nav-drive');
   // Responsive screen must fit viewport and reveal workspace navigation.
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await awaitUntil(()=>visible('#mobile-nav'),'mobile navigation visible');await snap('mobile-workspace');
+  await awaitUntil(()=>visible('#mobile-nav'),'mobile navigation visible');await awaitUntil(()=>evaluate(`document.getElementById('sidebar').getBoundingClientRect().right<=1`),'mobile sidebar settled');await snap('mobile-workspace');
   const dimensions=await evaluate(`({w:document.documentElement.scrollWidth, viewport:innerWidth})`);assert.ok(dimensions.w<=dimensions.viewport+2,JSON.stringify(dimensions));
-  await click('#mobile-nav');await awaitUntil(()=>visible('#logout'),'mobile logout visible');await click('#logout');await awaitUntil(()=>visible('#auth'),'logout returns auth');
+  await click('#mobile-nav');await awaitUntil(()=>visible('#logout'),'mobile logout visible');await click('#logout');await awaitUntil(()=>visible('#auth'),'logout returns auth');await snap('mobile-login');
   await fill('#username',username);await fill('#password','wrong-password');await click('#auth-submit');await awaitUntil(()=>visible('#auth-error'),'wrong credentials shown');
-  await fill('#password','QA-123456789-test');await click('#auth-submit');await awaitUntil(()=>textPresent('qa-browser.txt'),'login restores file');
+  await fill('#password','QA-123456789-test');await click('#auth-submit');await awaitUntil(()=>textPresent('qa-second.txt'),'login restores file');
   assert.deepEqual(jsErrors,[],'Uncaught browser runtime errors');
-  console.log('Browser E2E PASS: registration, profile, folder, upload, rename, move, download bytes, delete, grid/list/filter, reload, mobile width, logout, failed/correct re-login');
+  console.log('Browser E2E PASS: registration, profile, folder, upload, rename, move, download bytes, delete, grid/list/filter, reload, share download/revoke, mobile width, logout, failed/correct re-login');
 } finally {
   ws?.close();browser.kill();await sleep(300);await rm(dir,{recursive:true,force:true});
 }
