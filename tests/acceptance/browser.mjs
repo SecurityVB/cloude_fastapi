@@ -25,8 +25,8 @@ try {
   const page=await awaitUntil(async()=>{let x=await fetch(`http://127.0.0.1:${port}/json/list`);return (await x.json()).find(t=>t.type==='page');},'Chromium startup');
   ws=new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((resolve,reject)=>{ws.addEventListener('open',resolve,{once:true});ws.addEventListener('error',reject,{once:true});});
-  const pending=new Map();let seq=0; const jsErrors=[];
-  ws.addEventListener('message',e=>{let m=JSON.parse(e.data);if(m.id){let p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);} else if(m.method==='Runtime.exceptionThrown'){jsErrors.push(m.params.exceptionDetails.text);} });
+  const pending=new Map();let seq=0; const jsErrors=[];let logoutPosts=0;
+  ws.addEventListener('message',e=>{let m=JSON.parse(e.data);if(m.method==='Network.requestWillBeSent' && m.params.request.method==='POST' && m.params.request.url===base+'/users/logout')logoutPosts++;if(m.id){let p=pending.get(m.id);pending.delete(m.id);m.error?p.reject(Error(m.error.message)):p.resolve(m.result);} else if(m.method==='Runtime.exceptionThrown'){jsErrors.push(m.params.exceptionDetails.text);} });
   const call=(method,params={})=>new Promise((resolve,reject)=>{let id=++seq;pending.set(id,{resolve,reject});ws.send(JSON.stringify({id,method,params}));});
   const evaluate=async(expression)=>{let result=await call('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true});if(result.exceptionDetails)throw Error(result.exceptionDetails.text);return result.result.value;};
   const visible=id=>evaluate(`Boolean(document.querySelector(${JSON.stringify(id)})?.getClientRects().length)`);
@@ -35,7 +35,11 @@ try {
   const textPresent=t=>evaluate(`document.body.innerText.includes(${JSON.stringify(t)})`);
   const snap=async(name)=>{if(!screenshots)return;let r=await call('Page.captureScreenshot',{format:'png'});await writeFile(join(screenshots,name+'.png'),Buffer.from(r.data,'base64'));};
   const menu=async(name,action)=>{await click(`[aria-label="Действия: ${name}"]`);await awaitUntil(()=>visible('#item-menu'),'item action menu');await evaluate(`Array.from(document.querySelectorAll('#item-menu button')).find(e=>e.textContent===${JSON.stringify(action)}).click()`);};
-  await call('Runtime.enable');await call('Page.enable');await call('DOM.enable');
+  const mouse=async(x,y)=>{await call('Input.dispatchMouseEvent',{type:'mousePressed',x,y,button:'left',clickCount:1});await call('Input.dispatchMouseEvent',{type:'mouseReleased',x,y,button:'left',clickCount:1});};
+  const openLogout=async()=>{await click('#logout');await awaitUntil(()=>evaluate(`document.getElementById('logout-dialog').open`),'logout confirmation opens');await awaitUntil(()=>evaluate(`document.activeElement.id==='logout-cancel'`),'safe cancel autofocus');const bounds=await evaluate(`(()=>{const r=document.getElementById('logout-dialog').getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,vw:innerWidth,vh:innerHeight};})()`);assert.ok(Math.abs(bounds.x+bounds.w/2-bounds.vw/2)<3&&Math.abs(bounds.y+bounds.h/2-bounds.vh/2)<3,JSON.stringify(bounds));assert.ok(bounds.x>=0&&bounds.y>=0&&bounds.x+bounds.w<=bounds.vw+1&&bounds.y+bounds.h<=bounds.vh+1,'dialog fits viewport');};
+  const awaitCancelled=async(expectedPosts)=>{await awaitUntil(()=>evaluate(`!document.getElementById('logout-dialog').open`),'logout dismissed');await awaitUntil(()=>evaluate(`document.activeElement.id==='logout'`),'logout focus restored');assert.equal(await evaluate(`fetch('/users/me').then(r=>r.status)`),200,'cancel retains real session');assert.equal(logoutPosts,expectedPosts,'cancel must not post logout');};
+  const confirmLogout=async()=>{const before=logoutPosts;const cookie=(await call('Network.getAllCookies')).cookies.find(c=>c.name==='access_token');assert.ok(cookie);await click('#logout-confirm');await awaitUntil(()=>visible('#auth'),'confirmed logout returns to auth');assert.equal(logoutPosts,before+1,'confirm emits precisely one logout POST');assert.equal((await fetch(base+'/catalogs/quota',{headers:{Cookie:'access_token='+cookie.value}})).status,401,'revoked cookie replay denied');};
+  await call('Network.enable');await call('Runtime.enable');await call('Page.enable');await call('DOM.enable');
   await call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await call('Page.navigate',{url:base+'/'});
   await awaitUntil(()=>visible('#auth'),'auth screen');await snap('desktop-login');
@@ -91,7 +95,10 @@ try {
   const landing=await fetch(oneUrl);assert.equal(landing.status,200);assert.ok(landing.headers.get('content-type').includes('text/html'));
   assert.equal((await fetch(oneUrl,{method:'HEAD'})).status,200);
   // Anonymous recipient: log out before navigating. Download destination is separate from original fixture.
-  await click('#logout');await awaitUntil(()=>visible('#auth'),'owner logged out before recipient download');
+  const priorPosts=logoutPosts;await openLogout();await snap('desktop-logout-dialog');await click('#logout-cancel');await awaitCancelled(priorPosts);
+  await openLogout();await call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await awaitCancelled(priorPosts);
+  await openLogout();await mouse(10,10);await awaitCancelled(priorPosts);
+  await openLogout();await confirmLogout();
   const downloads=join(dir,'downloads');await mkdir(downloads);await call('Page.setDownloadBehavior',{behavior:'allow',downloadPath:downloads});
   await call('Page.navigate',{url:oneUrl});await awaitUntil(()=>evaluate(`document.querySelector('form[method="post" i] button')?.getClientRects().length`),'one-time landing explicit download');
   assert.ok(await evaluate(`Math.abs(Date.parse(document.querySelector('time').dateTime)-Date.now()-10800000)<15000`),'recipient landing displays actual server expiry 3h from creation');
@@ -110,11 +117,17 @@ try {
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
   await awaitUntil(()=>visible('#mobile-nav'),'mobile navigation visible');await awaitUntil(()=>evaluate(`document.getElementById('sidebar').getBoundingClientRect().right<=1`),'mobile sidebar settled');await snap('mobile-workspace');
   const dimensions=await evaluate(`({w:document.documentElement.scrollWidth, viewport:innerWidth})`);assert.ok(dimensions.w<=dimensions.viewport+2,JSON.stringify(dimensions));
-  await click('#mobile-nav');await awaitUntil(()=>visible('#logout'),'mobile logout visible');await click('#logout');await awaitUntil(()=>visible('#auth'),'logout returns auth');await snap('mobile-login');
+  await click('#mobile-nav');await awaitUntil(()=>visible('#logout'),'mobile logout visible');await openLogout();await snap('mobile-logout-dialog');const mobilePosts=logoutPosts;await click('#logout-cancel');await awaitCancelled(mobilePosts);await openLogout();await confirmLogout();await snap('mobile-login');
   await fill('#username',username);await fill('#password','wrong-password');await click('#auth-submit');await awaitUntil(()=>visible('#auth-error'),'wrong credentials shown');
   await fill('#password','QA-123456789-test');await click('#auth-submit');await awaitUntil(()=>textPresent('qa-second.txt'),'login restores file');
+  // A real server-side revoke while modal is open simulates an in-flight API 401.
+  await click('#mobile-nav');await awaitUntil(()=>visible('#logout'),'mobile logout visible again');await openLogout();const beforeForced=logoutPosts;
+  const expired=(await call('Network.getAllCookies')).cookies.find(c=>c.name==='access_token');assert.ok(expired);
+  assert.equal((await fetch(base+'/users/logout',{method:'POST',headers:{Origin:base,Cookie:'access_token='+expired.value}})).status,200);
+  await click('#refresh');await awaitUntil(()=>visible('#auth'),'forced 401 signs out without confirmation');
+  assert.ok(await evaluate(`!document.getElementById('logout-dialog').open`),'forced 401 closes confirmation');assert.equal(logoutPosts,beforeForced,'forced 401 did not submit logout');
   assert.deepEqual(jsErrors,[],'Uncaught browser runtime errors');
-  console.log('Browser E2E PASS: registration, profile, folder, upload, rename, move, download bytes, delete, grid/list/filter, reload, share lifetime choices / anonymous one-time real browser download / link invalidation, mobile width, logout, failed/correct re-login');
+  console.log('Browser E2E PASS: registration, profile, folder, upload, rename, move, download bytes, delete, grid/list/filter, reload, share lifetime choices / anonymous one-time real browser download / link invalidation, mobile width, centered logout confirmation / Cancel Escape backdrop focus / one POST and revoked replay / forced 401, failed/correct re-login');
 } finally {
   ws?.close();browser.kill();await sleep(300);await rm(dir,{recursive:true,force:true});
 }
