@@ -1,12 +1,13 @@
 // Real Chromium UI test, no external dependencies. Loopback-only target enforced.
 import { spawn } from 'node:child_process';
-import { mkdtemp, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, writeFile, rm, mkdir, readFile }  from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import net from 'node:net';
 import assert from 'node:assert/strict';
 
 const [base, chrome] = process.argv.slice(2);
+const screenshots=process.env.QA_SCREENSHOTS; if(screenshots)await mkdir(screenshots,{recursive:true});
 assert.ok(/^http:\/\/127\.0\.0\.1:\d+$/.test(base), 'Only isolated loopback URL is accepted');
 const dir = await mkdtemp(join(tmpdir(),'cloudqa-browser-'));
 const port = await new Promise(resolve => {
@@ -32,10 +33,12 @@ try {
   const click=id=>evaluate(`document.querySelector(${JSON.stringify(id)}).click()`);
   const fill=(id,value)=>evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(id)});e.value=${JSON.stringify(value)};e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
   const textPresent=t=>evaluate(`document.body.innerText.includes(${JSON.stringify(t)})`);
+  const snap=async(name)=>{if(!screenshots)return;let r=await call('Page.captureScreenshot',{format:'png'});await writeFile(join(screenshots,name+'.png'),Buffer.from(r.data,'base64'));};
+  const menu=async(name,action)=>{await click(`[aria-label="Действия: ${name}"]`);await awaitUntil(()=>visible('#item-menu'),'item action menu');await evaluate(`Array.from(document.querySelectorAll('#item-menu button')).find(e=>e.textContent===${JSON.stringify(action)}).click()`);};
   await call('Runtime.enable');await call('Page.enable');await call('DOM.enable');
-  await call('Emulation.setDeviceMetricsOverride',{width:1280,height:800,deviceScaleFactor:1,mobile:false});
+  await call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   await call('Page.navigate',{url:base+'/'});
-  await awaitUntil(()=>visible('#auth'),'auth screen');
+  await awaitUntil(()=>visible('#auth'),'auth screen');await snap('desktop-login');
   const username='browser'+Date.now().toString(36);
   await click('#register-tab');await fill('#username',username);await fill('#email',username+'@example.com');await fill('#password','QA-123456789-test');await click('#auth-submit');
   await awaitUntil(()=>visible('#workspace'),'registration and workspace');
@@ -46,19 +49,30 @@ try {
   const fixture=join(dir,'qa-browser.txt');await writeFile(fixture,'QA browser fixture data');
   const {root}=await call('DOM.getDocument');const {nodeId}=await call('DOM.querySelector',{nodeId:root.nodeId,selector:'#upload-input'});
   await call('DOM.setFileInputFiles',{files:[fixture],nodeId});
-  await awaitUntil(()=>textPresent('qa-browser.txt'),'uploaded file visible');
-  await click('#grid-view');await awaitUntil(()=>evaluate(`document.querySelector('#grid-view').getAttribute('aria-pressed')==='true'`),'grid view switch');
+  await awaitUntil(()=>textPresent('qa-browser.txt'),'uploaded file visible');await snap('desktop-list');
+  await call('Page.setDownloadBehavior',{behavior:'allow',downloadPath:dir});
+  await menu('qa-browser.txt','Скачать');
+  // The download can overwrite original fixture; rename source before verifying the resulting artifact.
+  await menu('qa-browser.txt','Переименовать');await fill('#dialog-input','renamed-qa.txt');await click('#dialog-submit');await awaitUntil(()=>textPresent('renamed-qa.txt'),'file renamed');
+  await menu('renamed-qa.txt','Переместить');await fill('#dialog-input','qa-browser-folder');await click('#dialog-submit');await awaitUntil(async()=>!(await textPresent('renamed-qa.txt')),'move removes from root');
+  await click('[title="qa-browser-folder"]');await awaitUntil(()=>textPresent('renamed-qa.txt'),'navigate to moved file');
+  await call('Page.setDownloadBehavior',{behavior:'allow',downloadPath:dir});await menu('renamed-qa.txt','Скачать');
+  await awaitUntil(async()=>String(await readFile(join(dir,'renamed-qa.txt')))==='QA browser fixture data','browser downloaded exact bytes');
+  await menu('renamed-qa.txt','Удалить');await click('#dialog-submit');await awaitUntil(async()=>!(await textPresent('renamed-qa.txt')),'delete removes moved file');
+  await click('#breadcrumbs button');await awaitUntil(()=>textPresent('qa-browser-folder'),'root breadcrumb');
+  const input2=await call('DOM.querySelector',{nodeId:(await call('DOM.getDocument')).root.nodeId,selector:'#upload-input'});await call('DOM.setFileInputFiles',{files:[fixture],nodeId:input2.nodeId});await awaitUntil(()=>textPresent('qa-browser.txt'),'re-upload visible');
+  await click('#grid-view');await awaitUntil(()=>evaluate(`document.querySelector('#grid-view').getAttribute('aria-pressed')==='true'`),'grid view switch');await snap('desktop-grid');
   await click('#list-view');await fill('#search','no_such_file_qa');await awaitUntil(async()=>!(await textPresent('qa-browser.txt')),'filter hides file');await fill('#search','');await awaitUntil(()=>textPresent('qa-browser.txt'),'filter restored');
   await call('Page.reload');await awaitUntil(()=>textPresent('qa-browser.txt'),'browser reload retains authenticated file');
   // Responsive screen must fit viewport and reveal workspace navigation.
   await call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
-  await awaitUntil(()=>visible('#mobile-nav'),'mobile navigation visible');
+  await awaitUntil(()=>visible('#mobile-nav'),'mobile navigation visible');await snap('mobile-workspace');
   const dimensions=await evaluate(`({w:document.documentElement.scrollWidth, viewport:innerWidth})`);assert.ok(dimensions.w<=dimensions.viewport+2,JSON.stringify(dimensions));
   await click('#mobile-nav');await awaitUntil(()=>visible('#logout'),'mobile logout visible');await click('#logout');await awaitUntil(()=>visible('#auth'),'logout returns auth');
   await fill('#username',username);await fill('#password','wrong-password');await click('#auth-submit');await awaitUntil(()=>visible('#auth-error'),'wrong credentials shown');
   await fill('#password','QA-123456789-test');await click('#auth-submit');await awaitUntil(()=>textPresent('qa-browser.txt'),'login restores file');
   assert.deepEqual(jsErrors,[],'Uncaught browser runtime errors');
-  console.log('Browser E2E PASS: registration, profile, folder, upload, grid/list/filter, reload, mobile width, logout, failed/correct re-login');
+  console.log('Browser E2E PASS: registration, profile, folder, upload, rename, move, download bytes, delete, grid/list/filter, reload, mobile width, logout, failed/correct re-login');
 } finally {
   ws?.close();browser.kill();await sleep(300);await rm(dir,{recursive:true,force:true});
 }

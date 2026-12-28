@@ -123,6 +123,8 @@ class Client:
 
     def request(self, method, path, *, query=None, data=None, files=None, headers=None):
         headers = dict(headers or {})
+        if method not in {'GET','HEAD','OPTIONS'}:
+            headers.setdefault('Origin',self.base)
         if query:
             path += '?' + urllib.parse.urlencode(query)
         if files is not None:
@@ -309,6 +311,10 @@ class Acceptance(unittest.TestCase):
         self.assertStatus(user.request('POST','/catalogs/upload',query={'path':'/'},files=[('csrf.txt',b'a')],headers=cross),403)
         self.assertStatus(self.sandbox.client().request('POST','/users/login',data={'username':name,'password':'QA-123456789-test'},headers=cross),403)
         token=next(c.value for c in user.jar if c.name=='access_token')
+        with contextlib.closing(http.client.HTTPConnection('127.0.0.1',self.sandbox.app_port,timeout=10)) as conn:
+            conn.request('POST','/catalogs/mkdir?path=missing-origin',headers={'Cookie':'access_token='+token})
+            response=conn.getresponse(); self.assertEqual(response.status,403,response.read())
+        self.assertStatus(user.request('POST','/catalogs/mkdir',query={'path':'false-origin'},headers={'Origin':user.base+'.invalid','X-Cloud-Request':'1'}),403)
         self.assertStatus(self.sandbox.client().request('POST','/sharing/upload',files=[('local-only.txt',b'x')]),401,403)
         share=user.request('POST','/sharing/upload',files=[('local-only.txt',b'x')])
         self.assertStatus(share,200,201)
@@ -368,7 +374,7 @@ class Acceptance(unittest.TestCase):
             for _ in range(10): yield b'w'*8192
             yield (f'\r\n--{boundary}--\r\n').encode()
         with contextlib.closing(http.client.HTTPConnection('127.0.0.1',self.sandbox.app_port,timeout=10)) as conn:
-            conn.request('POST','/catalogs/upload?path=%2F',body=chunks(),headers={'Content-Type':f'multipart/form-data; boundary={boundary}','Cookie':'access_token='+token},encode_chunked=True)
+            conn.request('POST','/catalogs/upload?path=%2F',body=chunks(),headers={'Content-Type':f'multipart/form-data; boundary={boundary}','Cookie':'access_token='+token,'Origin':user.base},encode_chunked=True)
             response=conn.getresponse(); body=response.read(); self.assertEqual(response.status,413,body)
         self.assertEqual(user.quota()[1]['available_bytes'],quota)
         self.assertNotIn('chunk.bin',user.listing()[1]['files'])
