@@ -4,6 +4,7 @@ import secrets
 import time
 import html
 import logging
+from datetime import datetime, timezone
 from pathlib import Path
 from zipfile import ZipFile, ZIP_DEFLATED
 
@@ -23,7 +24,7 @@ from src.users.repository import quota, lock_user, global_storage_usage
 from src.users.schemas import User
 from src.config import GLOBAL_STORAGE_LIMIT_BYTES, MIN_DISK_FREE_BYTES
 
-LIFETIMES = {"10m": 600, "1h": 3600, "5h": 18000, "24h": 86400, "once": 86400}
+LIFETIMES = {"10m": 600, "1h": 3600, "5h": 18000, "24h": 86400, "once": 10800}
 # The service is deployed with exactly one worker. A process death leaves a
 # durable claim, which is intentionally consumed during startup recovery.
 ACTIVE_CLAIMS: dict[str, float | None] = {}
@@ -188,12 +189,14 @@ def share_path(row: Share) -> Path:
 
 def landing_page(token: str, row: Share) -> HTMLResponse:
     filename = html.escape(row.filename, quote=True)
+    expiry = datetime.fromtimestamp(row.expires_at, tz=timezone.utc)
+    expiry_text = expiry.strftime("%d.%m.%Y %H:%M UTC")
     return HTMLResponse(f"""<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Одноразовая ссылка | облако.</title><link rel="stylesheet" href="/static/share-download.css"></head>
 <body><main><p class="brand">облако<span>.</span></p><h1>Одноразовая ссылка</h1>
 <p class="filename">{filename}</p><p>Файл доступен для одного завершённого скачивания.
-Просмотр страницы не расходует ссылку. Срок ожидания скачивания — до 24 часов с создания ссылки. После передачи файла сервер удалит эту копию.</p>
+Просмотр страницы не расходует ссылку. Ссылка действует до <time datetime="{expiry.isoformat()}">{expiry_text}</time>. После передачи файла сервер удалит эту копию.</p>
 <form method="post" action="/sharing/download/{token}"><button type="submit">Скачать файл</button></form>
 </main></body></html>""")
 
