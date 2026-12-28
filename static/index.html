@@ -120,16 +120,33 @@
           <div class="hero-copy"><h1>Передача файлов<span class="brand-dot">.</span></h1><p>Загрузите и получите ссылку на скачивание.</p></div>
           <div class="share-hero-icon" aria-hidden="true"><svg><use href="#i-link"/></svg></div>
         </div>
-        <div class="sharing-layout"><div class="share-card"><div class="share-drop" id="share-drop"><div class="share-art"><svg><use href="#i-link"/></svg></div><h2>Поделиться файлами</h2><p>Выберите файлы или перетащите их сюда.</p><button class="button primary" id="share-select" type="button"><svg><use href="#i-plus"/></svg> Выбрать файлы</button><input id="share-input" type="file" multiple hidden></div><ul id="share-files" class="share-files"></ul><div id="share-progress" class="upload-status" role="status" hidden><div class="upload-label"></div><progress max="100"></progress></div><div id="share-error" class="error-msg" role="alert" hidden></div><button id="share-upload" type="button" class="button primary full" disabled>Создать ссылку</button><div class="share-result" id="share-result" hidden><label for="share-url">Ссылка готова</label><div><input id="share-url" type="url" readonly><button id="copy-link" type="button" class="button secondary">Копировать</button></div><p id="share-expiry">Любой, у кого есть ссылка, сможет скачать файлы в течение 24 часов.</p><button id="revoke-link" type="button" class="button secondary">Отозвать ссылку</button></div><div class="revoke-form"><label for="revoke-url">Отозвать ранее созданную ссылку</label><div><input id="revoke-url" type="text" placeholder="Вставьте полную ссылку" autocomplete="off" spellcheck="false"><button id="revoke-old" type="button" class="button secondary">Отозвать</button></div></div></div>
+        <div class="sharing-layout"><div class="share-card"><div class="share-drop" id="share-drop"><div class="share-art"><svg><use href="#i-link"/></svg></div><h2>Поделиться файлами</h2><p>Выберите файлы или перетащите их сюда.</p><button class="button primary" id="share-select" type="button"><svg><use href="#i-plus"/></svg> Выбрать файлы</button><input id="share-input" type="file" multiple hidden></div><ul id="share-files" class="share-files"></ul><div id="share-progress" class="upload-status" role="status" hidden><div class="upload-label"></div><progress max="100"></progress></div><div id="share-error" class="error-msg" role="alert" hidden></div><fieldset id="share-lifetime" class="share-lifetime">
+              <legend>Срок действия ссылки</legend>
+              <p class="share-lifetime-intro">Выберите, как долго получатель сможет скачать файлы.</p>
+              <div class="lifetime-options" aria-describedby="share-mode-note">
+                <label class="lifetime-choice"><input type="radio" name="share-lifetime" value="10m"><span><strong>10</strong><small>минут</small></span></label>
+                <label class="lifetime-choice"><input type="radio" name="share-lifetime" value="1h"><span><strong>1</strong><small>час</small></span></label>
+                <label class="lifetime-choice"><input type="radio" name="share-lifetime" value="5h"><span><strong>5</strong><small>часов</small></span></label>
+                <label class="lifetime-choice"><input type="radio" name="share-lifetime" value="24h" checked><span><strong>24</strong><small>часа</small></span></label>
+                <label class="lifetime-choice lifetime-once"><input type="radio" name="share-lifetime" value="once"><span><svg aria-hidden="true"><use href="#i-lock"/></svg><span><strong>Одноразовое скачивание</strong><small>До 24 часов в ожидании</small></span><i aria-hidden="true"></i></span></label>
+              </div>
+              <p id="share-mode-note" class="share-mode-note" role="status">Ссылка действует 24 часа. Получатель может скачивать файлы повторно до истечения срока.</p>
+            </fieldset>
+            <button id="share-upload" type="button" class="button primary full" disabled>Создать ссылку</button>
+            <div class="share-result" id="share-result" hidden>
+              <div class="share-result-heading"><label for="share-url">Ссылка готова</label><span id="share-mode-badge" class="share-mode-badge"></span></div>
+              <div><input id="share-url" type="url" readonly><button id="copy-link" type="button" class="button secondary">Копировать</button></div>
+              <p id="share-expiry"></p>
+              <p id="share-result-note" class="share-result-note"></p><button id="revoke-link" type="button" class="button secondary">Отозвать ссылку</button></div><div class="revoke-form"><label for="revoke-url">Отозвать ранее созданную ссылку</label><div><input id="revoke-url" type="text" placeholder="Вставьте полную ссылку" autocomplete="off" spellcheck="false"><button id="revoke-old" type="button" class="button secondary">Отозвать</button></div></div></div>
           <aside class="share-guide" aria-label="Как работает передача файлов">
             <span class="eyebrow">ПРОСТО И УДОБНО</span>
             <h2>Поделиться за три шага</h2>
             <ol>
               <li><span>01</span><div><strong>Выберите файлы</strong><p>Можно загрузить несколько файлов сразу.</p></div></li>
-              <li><span>02</span><div><strong>Создайте ссылку</strong><p>Она действует в течение 24 часов.</p></div></li>
-              <li><span>03</span><div><strong>Перешлите получателю</strong><p>Любой, у кого есть ссылка, сможет скачать файлы.</p></div></li>
+              <li><span>02</span><div><strong>Создайте ссылку</strong><p>Выберите срок от 10 минут до 24 часов или одноразовое скачивание.</p></div></li>
+              <li><span>03</span><div><strong>Перешлите получателю</strong><p>Любой, у кого есть ссылка, сможет скачать файлы до истечения выбранного срока.</p></div></li>
             </ol>
-            <div class="share-guide-note"><svg><use href="#i-lock"/></svg><p>Вы можете отозвать ссылку в любое время.</p></div>
+            <div class="share-guide-note"><svg><use href="#i-lock"/></svg><p>Вы можете отозвать ссылку в любое время. Исходные файлы в вашем облаке не удаляются.</p></div>
           </aside>
         </div>
       </section>
